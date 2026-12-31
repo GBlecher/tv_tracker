@@ -29,7 +29,7 @@ Detail screens: **Show** (summary, seasons/episodes with watch toggles, cast & c
 
 A show with more than three seasons folds them into one row. Below the seasons, *Related series* lists spin-offs and sister shows, from a list of families in `lib/related.ts` based on TVmaze's relation pages (its API has no such data), plus shows with the same "Title: Subtitle" pattern.
 
-Remakes are listed separately from related series. Crossover episodes are tagged on *Shows* and in the season list, and the episode page links every part in watching order. They are found by shared "Part N" titles between related shows, by summaries that mention a crossover, and from the list in `lib/crossovers.ts`.
+Remakes are listed separately from related series. Crossover episodes are tagged on *Shows* and in the season list, and the episode page links every part in watching order. Before an episode that depends on unwatched parts in other shows, a "Watch first" reminder lists them. They are found by shared "Part N" titles between related shows, by summaries that mention a crossover, and from the list in `lib/crossovers.ts`.
 
 Watching the last episode of a series that has ended shows a "That's all, folks!" banner, which also stays on the show's page.
 

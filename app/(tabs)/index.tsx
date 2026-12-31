@@ -2,12 +2,12 @@ import { Link, router } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { CrossoverTag } from '@/components/Crossover';
+import { CrossoverTag, WatchFirst } from '@/components/Crossover';
 import { ServiceBadges, ServiceFilterBar, useServiceFilter } from '@/components/services';
 import { Button, EmptyState, ErrorView, Loading, Poster, ProgressBar, SectionHeader, WatchToggle } from '@/components/ui';
 import { useMarkNow } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
-import { getCrossovers } from '@/lib/crossovers';
+import { getCrossovers, watchFirst } from '@/lib/crossovers';
 import { useAsync } from '@/lib/useAsync';
 import { useMyShows, type ShowProgress } from '@/lib/useMyShows';
 import { epCode, formatDate } from '@/lib/utils';
@@ -115,51 +115,68 @@ function caughtUpText(p: ShowProgress) {
 }
 
 function CaughtUpCard({ progress: p }: { progress: ShowProgress }) {
+  const { isWatched } = useTracker();
+  const last = p.aired[p.aired.length - 1];
+  const { data: crossovers } = useAsync(async () => (last ? getCrossovers(p.show.id, [last]) : {}), [last?.id]);
   return (
-    <Link href={`/show/${p.show.id}`} asChild>
-      <Pressable style={styles.card}>
-        <Poster image={p.show.image} width={56} />
-        <View style={{ flex: 1, gap: 4 }}>
-          <Text style={styles.showName}>{p.show.name}</Text>
-          <Text style={styles.muted}>{caughtUpText(p)}</Text>
-          <ServiceBadges services={p.services} />
-        </View>
-      </Pressable>
-    </Link>
+    <View style={[styles.card, styles.stacked]}>
+      <Link href={`/show/${p.show.id}`} asChild>
+        <Pressable style={styles.row}>
+          <Poster image={p.show.image} width={56} />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.showName}>{p.show.name}</Text>
+            <Text style={styles.muted}>{caughtUpText(p)}</Text>
+            <ServiceBadges services={p.services} />
+          </View>
+        </Pressable>
+      </Link>
+      {crossovers && (
+        <WatchFirst title="The crossover continues in" parts={watchFirst(undefined, last, crossovers, isWatched)} />
+      )}
+    </View>
   );
 }
 
 function WatchNextCard({ progress: p }: { progress: ShowProgress }) {
   const markNow = useMarkNow();
+  const { isWatched } = useTracker();
   const next = p.next!;
   const left = p.aired.length - p.watchedCount;
-  const { data: crossovers } = useAsync(() => getCrossovers(p.show.id, [next]), [next.id]);
+  const previous = p.episodes[p.episodes.indexOf(next) - 1];
+  const { data: crossovers } = useAsync(
+    () => getCrossovers(p.show.id, previous ? [previous, next] : [next]),
+    [next.id, previous?.id]
+  );
+  const first = crossovers ? watchFirst(next, previous, crossovers, isWatched) : [];
 
   return (
-    <View style={styles.card}>
-      <Link href={`/show/${p.show.id}`} asChild>
-        <Pressable>
-          <Poster image={p.show.image} width={72} />
-        </Pressable>
-      </Link>
-      <Link href={`/episode/${next.id}`} asChild>
-        <Pressable style={{ flex: 1, gap: 4 }}>
-          <Text style={styles.showName} numberOfLines={1}>
-            {p.show.name}
-          </Text>
-          <Text style={styles.code}>{epCode(next)}</Text>
-          <Text style={styles.epName} numberOfLines={1}>
-            {next.name}
-          </Text>
-          <ProgressBar value={p.aired.length ? p.watchedCount / p.aired.length : 0} style={{ marginTop: 6 }} />
-          <Text style={styles.muted}>
-            {left} episode{left === 1 ? '' : 's'} left
-          </Text>
-          <CrossoverTag parts={crossovers?.[next.id]} episodeId={next.id} />
-          <ServiceBadges services={p.services} />
-        </Pressable>
-      </Link>
-      <WatchToggle watched={false} size={38} onPress={() => markNow(p.show, [next])} />
+    <View style={[styles.card, styles.stacked]}>
+      <View style={styles.row}>
+        <Link href={`/show/${p.show.id}`} asChild>
+          <Pressable>
+            <Poster image={p.show.image} width={72} />
+          </Pressable>
+        </Link>
+        <Link href={`/episode/${next.id}`} asChild>
+          <Pressable style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.showName} numberOfLines={1}>
+              {p.show.name}
+            </Text>
+            <Text style={styles.code}>{epCode(next)}</Text>
+            <Text style={styles.epName} numberOfLines={1}>
+              {next.name}
+            </Text>
+            <ProgressBar value={p.aired.length ? p.watchedCount / p.aired.length : 0} style={{ marginTop: 6 }} />
+            <Text style={styles.muted}>
+              {left} episode{left === 1 ? '' : 's'} left
+            </Text>
+            <CrossoverTag parts={crossovers?.[next.id]} episodeId={next.id} />
+            <ServiceBadges services={p.services} />
+          </Pressable>
+        </Link>
+        <WatchToggle watched={false} size={38} onPress={() => markNow(p.show, [next])} />
+      </View>
+      <WatchFirst parts={first} />
     </View>
   );
 }
@@ -175,6 +192,8 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     backgroundColor: colors.card,
   },
+  stacked: { flexDirection: 'column', alignItems: 'stretch' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   showName: { color: colors.text, fontWeight: '800', fontSize: 16 },
   code: { color: colors.accent, fontWeight: '700', fontSize: 13 },
   epName: { color: colors.text, fontSize: 14 },

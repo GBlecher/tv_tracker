@@ -5,7 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { CrossoverTag } from '@/components/Crossover';
+import { CrossoverTag, WatchFirstTag } from '@/components/Crossover';
 import { FinishedBanner } from '@/components/Finished';
 import { PersonRow } from '@/components/PersonRow';
 import { RelatedShows } from '@/components/RelatedShows';
@@ -13,7 +13,7 @@ import { ServiceBadges } from '@/components/services';
 import { Button, Dropdown, ErrorView, Loading, Poster, ProgressBar, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkNow, useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
-import { getCrossovers } from '@/lib/crossovers';
+import { getCrossovers, watchFirst } from '@/lib/crossovers';
 import { servicesOf } from '@/lib/services';
 import { getEpisodes, getShow, type Episode, type Show } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
@@ -229,6 +229,9 @@ function Seasons({ show, episodes }: { show: Show; episodes: Episode[] }) {
                             {isAired ? formatEpDate(e) : `Airs ${formatEpDate(e)}`}
                           </Text>
                           <CrossoverTag parts={crossovers?.[e.id]} episodeId={e.id} />
+                          {crossovers && !w && (
+                            <WatchFirstTag parts={watchFirst(e, episodes[episodes.indexOf(e) - 1], crossovers, isWatched)} />
+                          )}
                         </View>
                       </Pressable>
                     </Link>

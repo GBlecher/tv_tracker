@@ -10,6 +10,8 @@ import { useAsync } from '@/lib/useAsync';
 import { epCode, formatEpDate } from '@/lib/utils';
 import { useTracker } from '@/store/tracker';
 
+const label = (p: CrossoverPart) => `${p.show.name} ${epCode(p.episode)}`;
+
 /** "Crossover" tag for lists. Says where the story continues when that's in another show. */
 export function CrossoverTag({ parts, episodeId }: { parts?: CrossoverPart[]; episodeId: number }) {
   if (!parts) return null;
@@ -19,9 +21,53 @@ export function CrossoverTag({ parts, episodeId }: { parts?: CrossoverPart[]; ep
   return (
     <View style={styles.tag}>
       <Ionicons name="git-compare-outline" size={12} color={colors.accent} />
-      <Text style={styles.tagText} numberOfLines={2}>
-        Crossover{elsewhere ? ` · continues in ${next.show.name} ${epCode(next.episode)}` : ''}
+      <Text style={styles.tagText} numberOfLines={3}>
+        Crossover part {i + 1} of {parts.length}
+        {elsewhere ? ` · continues in ${label(next)}` : ''}
       </Text>
+    </View>
+  );
+}
+
+/** One-line version of the reminder below, for the season list. */
+export function WatchFirstTag({ parts }: { parts: CrossoverPart[] }) {
+  if (parts.length === 0) return null;
+  return (
+    <View style={styles.tag}>
+      <Ionicons name="alert-circle" size={13} color={colors.danger} />
+      <Text style={[styles.tagText, { color: colors.danger }]} numberOfLines={4}>
+        Watch first: {parts.map(label).join(', ')}
+      </Text>
+    </View>
+  );
+}
+
+/** Reminder that episodes of other shows come before this one. Tapping one opens it. */
+export function WatchFirst({
+  parts,
+  title = 'Watch first, to follow the crossover',
+}: {
+  parts: CrossoverPart[];
+  title?: string;
+}) {
+  if (parts.length === 0) return null;
+  return (
+    <View style={styles.first}>
+      <View style={styles.tag}>
+        <Ionicons name="alert-circle" size={16} color={colors.danger} />
+        <Text style={styles.firstTitle}>{title}</Text>
+      </View>
+      {parts.map((p) => (
+        <Link key={p.episode.id} href={`/episode/${p.episode.id}`} asChild>
+          <Pressable style={styles.firstRow}>
+            <Text style={styles.firstText} numberOfLines={2}>
+              {label(p)}
+              <Text style={{ color: colors.muted, fontWeight: '400' }}> · {p.episode.name}</Text>
+            </Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.muted} />
+          </Pressable>
+        </Link>
+      ))}
     </View>
   );
 }
@@ -68,6 +114,10 @@ export function CrossoverCard({ show, episode }: { show: Show; episode: Episode 
 }
 
 const styles = StyleSheet.create({
+  first: { gap: 4, padding: 10, borderRadius: radius.md, borderWidth: 1, borderColor: colors.danger, backgroundColor: colors.cardAlt },
+  firstTitle: { color: colors.danger, fontWeight: '800', fontSize: 13, flexShrink: 1 },
+  firstRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 },
+  firstText: { flex: 1, color: colors.text, fontWeight: '700', fontSize: 14 },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   tagText: { color: colors.accent, fontSize: 12, fontWeight: '700', flexShrink: 1 },
   card: { padding: 14, gap: 8, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.card },

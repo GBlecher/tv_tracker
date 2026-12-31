@@ -1,6 +1,6 @@
 import { findEntry, getRelatedShows, isEntry, plain } from './related';
 import { getEpisodesWithSpecials, getShow, type Episode, type Show } from './tvmaze';
-import { epDate, stripHtml } from './utils';
+import { epDate, hasAired, stripHtml } from './utils';
 
 /**
  * TVmaze has no field for crossovers, so three sources are combined: episodes of related shows that
@@ -164,4 +164,34 @@ export async function getCrossovers(showId: number, episodes: Episode[]): Promis
     })
   );
   return out;
+}
+
+/**
+ * Episodes of other shows to watch before `ep`, in order: the parts leading up to it, and the rest of
+ * a crossover that the previous episode of the same show left unfinished. Without `ep`, just the latter.
+ */
+export function watchFirst(
+  ep: Episode | undefined,
+  previous: Episode | undefined,
+  crossovers: Record<number, CrossoverPart[]>,
+  isWatched: (episodeId: number) => boolean
+): CrossoverPart[] {
+  const out = new Map<number, CrossoverPart>();
+  const add = (parts: CrossoverPart[]) => {
+    for (const p of parts) if (hasAired(p.episode) && !isWatched(p.episode.id)) out.set(p.episode.id, p);
+  };
+  const before = previous && isWatched(previous.id) ? crossovers[previous.id] : undefined;
+  if (before) {
+    const at = before.findIndex((p) => p.episode.id === previous!.id);
+    const rest = before.slice(at + 1);
+    // Stop where the story returns to this show; that episode has its own list.
+    const back = rest.findIndex((p) => p.show.id === before[at].show.id);
+    add(back < 0 ? rest : rest.slice(0, back));
+  }
+  const own = ep && crossovers[ep.id];
+  if (own) {
+    const at = own.findIndex((p) => p.episode.id === ep.id);
+    add(own.slice(0, at).filter((p) => p.show.id !== own[at].show.id));
+  }
+  return [...out.values()];
 }
