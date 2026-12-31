@@ -13,6 +13,14 @@ import { useMyShows, type ShowProgress } from '@/lib/useMyShows';
 import { epCode, formatDate } from '@/lib/utils';
 import { useTracker } from '@/store/tracker';
 
+/** A started show moves to "Not watched in a while" with this many episodes waiting... */
+const STALE_EPISODES = 5;
+/** ...and nothing watched for this long, so a show being binged stays under "Watch next". */
+const STALE_AFTER = 30 * 24 * 60 * 60 * 1000;
+
+const isStale = (p: ShowProgress) =>
+  p.aired.length - p.watchedCount >= STALE_EPISODES && Date.now() - p.lastWatchedAt >= STALE_AFTER;
+
 export default function ShowsScreen() {
   const { stats, ready } = useTracker();
   const { progress, loading, refreshing, error, reload } = useMyShows();
@@ -20,26 +28,29 @@ export default function ShowsScreen() {
 
   const groups = useMemo(() => {
     const watchNext: ShowProgress[] = [];
+    const stale: ShowProgress[] = [];
     const notStarted: ShowProgress[] = [];
     const comingUp: ShowProgress[] = [];
     const notAnnounced: ShowProgress[] = [];
     const finished: ShowProgress[] = [];
     for (const p of progress) {
-      if (p.next && p.watchedCount > 0) watchNext.push(p);
+      if (p.next && p.watchedCount > 0) (isStale(p) ? stale : watchNext).push(p);
       else if (p.next) notStarted.push(p);
       else if (p.finished) finished.push(p);
       else if (p.upcoming) comingUp.push(p);
       else notAnnounced.push(p);
     }
     watchNext.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
+    stale.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
     notStarted.sort((a, b) => b.show.addedAt - a.show.addedAt);
     comingUp.sort((a, b) => (a.upcoming?.airstamp ?? '9').localeCompare(b.upcoming?.airstamp ?? '9'));
     notAnnounced.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
     finished.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
-    return { watchNext, notStarted, comingUp, notAnnounced, finished };
+    return { watchNext, stale, notStarted, comingUp, notAnnounced, finished };
   }, [progress]);
 
   const watchNext = groups.watchNext.filter((p) => matches(p.services));
+  const stale = groups.stale.filter((p) => matches(p.services));
   const notStarted = groups.notStarted.filter((p) => matches(p.services));
   // Everything the user is caught up on, by whether more is coming.
   const caughtUp = [
@@ -72,7 +83,7 @@ export default function ShowsScreen() {
       contentContainerStyle={{ paddingBottom: 32 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} tintColor={colors.accent} />}>
       <ServiceFilterBar {...filterBar} />
-      {watchNext.length + notStarted.length + caughtUp.length === 0 && (
+      {watchNext.length + stale.length + notStarted.length + caughtUp.length === 0 && (
         <EmptyState icon="funnel-outline" title="No matching shows" message="None of your shows are on the selected services." />
       )}
       {watchNext.length > 0 && (
@@ -84,9 +95,18 @@ export default function ShowsScreen() {
         </>
       )}
 
+      {stale.length > 0 && (
+        <>
+          <SectionHeader title="Not watched in a while" />
+          {stale.map((p) => (
+            <WatchNextCard key={p.show.id} progress={p} />
+          ))}
+        </>
+      )}
+
       {notStarted.length > 0 && (
         <>
-          <SectionHeader title="Haven't started" />
+          <SectionHeader title="Not started yet" />
           {notStarted.map((p) => (
             <WatchNextCard key={p.show.id} progress={p} />
           ))}

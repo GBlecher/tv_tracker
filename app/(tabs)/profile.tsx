@@ -1,8 +1,10 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Button, PosterCard, ProgressBar, SectionHeader } from '@/components/ui';
+import { Button, PosterCard, ProgressBar } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { useMyShows } from '@/lib/useMyShows';
 import { splitMinutes } from '@/lib/utils';
@@ -22,6 +24,7 @@ function confirm(title: string, message: string, onConfirm: () => void) {
 export default function ProfileScreen() {
   const { stats, reset } = useTracker();
   const { progress } = useMyShows();
+  const [showsOpen, setShowsOpen] = useState(false);
   const time = splitMinutes(stats.minutes);
   const sorted = [...progress].sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
   const completed = progress.filter((p) => p.aired.length > 0 && p.watchedCount === p.aired.length).length;
@@ -43,8 +46,16 @@ export default function ProfileScreen() {
         <Stat value={completed} label="Caught up" />
       </View>
 
-      <SectionHeader title="My shows" />
-      {sorted.length === 0 ? (
+      <Pressable
+        style={styles.showsHeader}
+        onPress={() => setShowsOpen((o) => !o)}
+        role="button"
+        aria-expanded={showsOpen}>
+        <Ionicons name={showsOpen ? 'chevron-down' : 'chevron-forward'} size={18} color={colors.muted} />
+        <Text style={styles.showsTitle}>My shows</Text>
+        <Text style={styles.showsCount}>{stats.shows}</Text>
+      </Pressable>
+      {!showsOpen ? null : sorted.length === 0 ? (
         <Text style={[styles.muted, { paddingHorizontal: 16 }]}>Shows you add will appear here.</Text>
       ) : (
         <View style={styles.grid}>
@@ -66,7 +77,7 @@ export default function ProfileScreen() {
         </View>
       )}
 
-      <View style={{ padding: 16, gap: 12, marginTop: 24 }}>
+      <View style={{ padding: 16, gap: 12, marginTop: showsOpen ? 24 : 0 }}>
         <Button title="My streaming services" icon="play-circle-outline" variant="secondary" onPress={() => router.push('/services')} />
         <Button title="Account, sync & backup" icon="cloud-upload-outline" onPress={() => router.push('/account')} />
         <Button
@@ -123,6 +134,18 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  showsHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    margin: 16,
+    marginTop: 20,
+    padding: 16,
+    borderRadius: radius.lg,
+    backgroundColor: colors.card,
+  },
+  showsTitle: { flex: 1, color: colors.text, fontWeight: '800', fontSize: 17 },
+  showsCount: { color: colors.muted, fontWeight: '700', fontSize: 14 },
   timeLabel: { color: colors.onAccent, fontWeight: '900', letterSpacing: 2 },
   timeRow: { flexDirection: 'row', justifyContent: 'space-around', alignSelf: 'stretch' },
   timeValue: { color: colors.onAccent, fontSize: 40, fontWeight: '900' },
