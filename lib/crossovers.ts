@@ -1,12 +1,12 @@
 import { findEntry, getRelatedShows, isEntry, plain } from './related';
 import { getEpisodesWithSpecials, getShow, type Episode, type Show } from './tvmaze';
-import { epDate } from './utils';
+import { epDate, stripHtml } from './utils';
 
 /**
- * TVmaze doesn't say which episodes cross over. Two sources are used instead: episodes of related
- * shows that are numbered parts of one title ("Crisis on Infinite Earths: Part One"), and this list
- * of crossovers whose titles differ, in watching order. Entries are "Show|first year|Episode title";
- * an entry that doesn't match a real episode is skipped.
+ * TVmaze has no field for crossovers, so three sources are combined: episodes of related shows that
+ * are numbered parts of one title ("Crisis on Infinite Earths: Part One"), summaries that mention a
+ * crossover with a related show, and this list of crossovers whose titles differ, in watching order.
+ * Entries are "Show|first year|Episode title"; one that doesn't match a real episode is skipped.
  */
 const KNOWN: string[][] = [
   // Arrowverse
@@ -16,6 +16,7 @@ const KNOWN: string[][] = [
   ['Supergirl|2015|Star-Crossed', 'The Flash|2014|Duet'],
   // 9-1-1
   ['9-1-1|2018|Future Tense', '9-1-1: Lone Star|2020|Hold the Line'],
+  ['9-1-1|2018|Dads and Cads', '9-1-1: Nashville|2025|Spirit of the Games'],
   // One Chicago and Law & Order
   [
     'Chicago Fire|2012|Nobody Touches Anything', 'Law & Order: Special Victims Unit|1999|Chicago Crossover',
@@ -47,6 +48,8 @@ export interface CrossoverPart {
 
 const DAY = 86400000;
 const MAX_GAP = 60 * DAY;
+/** Parts found through a summary aired the same week. */
+const SAME_WEEK = 4 * DAY;
 const NUMBERS: Record<string, number> = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, i: 1, ii: 2, iii: 3, iv: 4, v: 5, vi: 6 };
 const GENERIC = ['pilot', 'finale', 'season finale', 'series finale', 'premiere'];
 
@@ -64,6 +67,7 @@ const splitKnown = (entry: string) => {
   return { showEntry: `${name}|${year}`, title: plain(title) };
 };
 const time = (e: Episode) => epDate(e)?.getTime() ?? 0;
+const saysCrossover = (ep: Episode) => /\bcross-?over\b/i.test(ep.summary ?? '');
 const knownFor = (show: Show, ep: Episode) =>
   KNOWN.find((group) =>
     group.some((entry) => {
@@ -84,14 +88,41 @@ async function fromList(group: string[]): Promise<CrossoverPart[]> {
   return parts.filter((p): p is CrossoverPart => !!p);
 }
 
+/** Related shows that were on the air around that time, so could have taken part. */
+async function familyOnAir(show: Show, at: number) {
+  const { family } = await getRelatedShows(show);
+  return family.filter(
+    (s) => !!s.premiered && Date.parse(s.premiered) <= at + MAX_GAP && (!s.ended || Date.parse(s.ended) >= at - MAX_GAP)
+  );
+}
+
+async function fromSummary(show: Show, ep: Episode): Promise<CrossoverPart[]> {
+  const at = time(ep);
+  let text = ` ${plain(stripHtml(ep.summary))} `;
+  // Longest names first, so "FBI" isn't found inside "FBI: International".
+  const named = (await familyOnAir(show, at))
+    .sort((a, b) => b.name.length - a.name.length)
+    .filter((s) => {
+      const name = ` ${plain(s.name)} `;
+      if (!text.includes(name)) return false;
+      text = text.split(name).join('  ');
+      return true;
+    });
+  const others = await Promise.all(
+    named.map(async (s) => {
+      const near = (await getEpisodesWithSpecials(s.id).catch(() => []))
+        .filter((e) => e.number != null && Math.abs(time(e) - at) <= SAME_WEEK)
+        .sort((a, b) => Math.abs(time(a) - at) - Math.abs(time(b) - at));
+      return near[0] ? { show: s, episode: near[0] } : null;
+    })
+  );
+  return [{ show, episode: ep }, ...others.filter((p): p is CrossoverPart => !!p)].sort((a, b) => time(a.episode) - time(b.episode));
+}
+
 async function fromTitles(show: Show, ep: Episode, title: string): Promise<CrossoverPart[]> {
   const at = time(ep);
-  // Only shows that were on the air around that time can have taken part.
-  const onAir = (s: Show) =>
-    !!s.premiered && Date.parse(s.premiered) <= at + MAX_GAP && (!s.ended || Date.parse(s.ended) >= at - MAX_GAP);
-  const { family } = await getRelatedShows(show);
   const found = await Promise.all(
-    [show, ...family.filter(onAir)].map(async (s) =>
+    [show, ...(await familyOnAir(show, at))].map(async (s) =>
       (await getEpisodesWithSpecials(s.id).catch(() => []))
         .filter((e) => parsePart(e.name)?.title === title && Math.abs(time(e) - at) <= MAX_GAP)
         .map((episode) => ({ show: s, episode }))
@@ -107,15 +138,22 @@ export async function getCrossover(show: Show, ep: Episode): Promise<CrossoverPa
   const known = knownFor(show, ep);
   const numbered = parsePart(ep.name);
   // Most episodes stop here, without any request.
-  if (!known && !numbered) return null;
-  const parts = known ? await fromList(known) : await fromTitles(show, ep, numbered!.title);
-  const isCrossover = parts.some((p) => p.episode.id === ep.id) && new Set(parts.map((p) => p.show.id)).size > 1;
-  return isCrossover ? parts : null;
+  const sources = [
+    known && (() => fromList(known)),
+    numbered && (() => fromTitles(show, ep, numbered.title)),
+    saysCrossover(ep) && (() => fromSummary(show, ep)),
+  ];
+  for (const source of sources) {
+    if (!source) continue;
+    const parts = await source();
+    if (parts.some((p) => p.episode.id === ep.id) && new Set(parts.map((p) => p.show.id)).size > 1) return parts;
+  }
+  return null;
 }
 
 /** Crossovers among several episodes of one show, by episode id. */
 export async function getCrossovers(showId: number, episodes: Episode[]): Promise<Record<number, CrossoverPart[]>> {
-  const maybe = episodes.filter((e) => parsePart(e.name) || KNOWN.some((g) => g.some((x) => splitKnown(x).title === plain(e.name))));
+  const maybe = episodes.filter((e) => parsePart(e.name) || saysCrossover(e) || KNOWN.some((g) => g.some((x) => splitKnown(x).title === plain(e.name))));
   if (maybe.length === 0) return {};
   const show = await getShow(showId);
   const out: Record<number, CrossoverPart[]> = {};
