@@ -1,12 +1,15 @@
 import { useMemo } from 'react';
 
-import { getEpisodes, type Episode } from '@/lib/tvmaze';
+import { servicesOf } from '@/lib/services';
+import { getShowWithEpisodes, type Episode } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
 import { hasAired } from '@/lib/utils';
 import { useTracker, type TrackedShow } from '@/store/tracker';
 
 export interface ShowProgress {
   show: TrackedShow;
+  /** Where the show can be watched, e.g. ["Hulu"]. */
+  services: string[];
   episodes: Episode[];
   aired: Episode[];
   watchedCount: number;
@@ -29,11 +32,14 @@ export function useMyShows() {
   const key = ids.join(',');
 
   const { data, error, loading, reload } = useAsync(async () => {
-    const results = await Promise.allSettled(ids.map((id) => getEpisodes(id)));
-    const map: Record<number, Episode[]> = {};
+    const results = await Promise.allSettled(ids.map((id) => getShowWithEpisodes(id)));
+    const map: Record<number, { episodes: Episode[]; services: string[] }> = {};
     ids.forEach((id, i) => {
       const r = results[i];
-      map[id] = r.status === 'fulfilled' ? r.value : [];
+      map[id] =
+        r.status === 'fulfilled'
+          ? { episodes: r.value.episodes, services: servicesOf(r.value.show) }
+          : { episodes: [], services: [] };
     });
     return { key, map };
   }, [key]);
@@ -45,11 +51,12 @@ export function useMyShows() {
     return ids
       .filter((id) => shows[id])
       .map((id) => {
-        const episodes = map[id] ?? [];
+        const episodes = map[id]?.episodes ?? [];
         const aired = episodes.filter((e) => hasAired(e, now));
         const watchedEps = aired.filter((e) => watched[e.id]);
         return {
           show: shows[id],
+          services: map[id]?.services ?? [],
           episodes,
           aired,
           watchedCount: watchedEps.length,

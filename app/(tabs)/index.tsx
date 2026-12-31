@@ -2,6 +2,7 @@ import { Link, router } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { ServiceBadges, ServiceFilterBar, useServiceFilter } from '@/components/services';
 import { Button, EmptyState, ErrorView, Loading, Poster, ProgressBar, SectionHeader, WatchToggle } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { useMyShows, type ShowProgress } from '@/lib/useMyShows';
@@ -11,8 +12,9 @@ import { useTracker } from '@/store/tracker';
 export default function ShowsScreen() {
   const { stats, ready } = useTracker();
   const { progress, loading, refreshing, error, reload } = useMyShows();
+  const { matches, ...filterBar } = useServiceFilter(useMemo(() => progress.map((p) => p.services), [progress]));
 
-  const { watchNext, notStarted, upToDate } = useMemo(() => {
+  const groups = useMemo(() => {
     const watchNext: ShowProgress[] = [];
     const notStarted: ShowProgress[] = [];
     const upToDate: ShowProgress[] = [];
@@ -26,6 +28,10 @@ export default function ShowsScreen() {
     upToDate.sort((a, b) => (a.upcoming?.airstamp ?? '9').localeCompare(b.upcoming?.airstamp ?? '9'));
     return { watchNext, notStarted, upToDate };
   }, [progress]);
+
+  const watchNext = groups.watchNext.filter((p) => matches(p.services));
+  const notStarted = groups.notStarted.filter((p) => matches(p.services));
+  const upToDate = groups.upToDate.filter((p) => matches(p.services));
 
   if (!ready || loading) return <Loading />;
   if (error) return <ErrorView error={error} onRetry={reload} />;
@@ -48,6 +54,10 @@ export default function ShowsScreen() {
       style={{ backgroundColor: colors.bg }}
       contentContainerStyle={{ paddingBottom: 32 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} tintColor={colors.accent} />}>
+      <ServiceFilterBar {...filterBar} />
+      {watchNext.length + notStarted.length + upToDate.length === 0 && (
+        <EmptyState icon="funnel-outline" title="No matching shows" message="None of your shows are on the selected services." />
+      )}
       {watchNext.length > 0 && (
         <>
           <SectionHeader title="Watch next" />
@@ -86,6 +96,7 @@ export default function ShowsScreen() {
                         ? 'No episodes yet'
                         : 'All caught up · no upcoming episodes'}
                   </Text>
+                  <ServiceBadges services={p.services} />
                 </View>
               </Pressable>
             </Link>
@@ -121,6 +132,7 @@ function WatchNextCard({ progress: p }: { progress: ShowProgress }) {
           <Text style={styles.muted}>
             {left} episode{left === 1 ? '' : 's'} left
           </Text>
+          <ServiceBadges services={p.services} />
         </Pressable>
       </Link>
       <WatchToggle watched={false} size={38} onPress={() => setWatched(p.show, [next], true)} />

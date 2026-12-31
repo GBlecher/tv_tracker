@@ -67,6 +67,7 @@ export default function ProfileScreen() {
       )}
 
       <View style={{ padding: 16, gap: 12, marginTop: 24 }}>
+        <Button title="My streaming services" icon="play-circle-outline" variant="secondary" onPress={() => router.push('/services')} />
         <Button title="Account, sync & backup" icon="cloud-upload-outline" onPress={() => router.push('/account')} />
         <Button
           title="Reset all data"

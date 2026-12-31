@@ -25,6 +25,8 @@ npx expo start        # press a (Android), i (iOS), w (web) — or scan the QR c
 
 Detail screens: **Show** (summary, seasons/episodes with watch toggles, cast & crew, info, links), **Episode** (synopsis, air info, guest stars, director/writer, prev/next), **Person** (bio, birthday/age, filmography).
 
+**Where to watch:** every show carries a badge with its service (Hulu, Disney+, HBO Max, ...). Pick yours under *Profile → My streaming services* to highlight them, and use the chips on **Shows** and **Discover** to filter. The service is the show's original home according to TVmaze, not a per-country availability check. The choice is stored on the device only.
+
 Long-press an episode's checkmark to mark every episode up to it as watched.
 If you mark an episode or a whole season as watched while earlier aired episodes are still unwatched, you're asked whether to mark them all, just this one/season, or cancel. Likewise, unmarking an episode or season while later episodes are still marked watched asks whether to unmark those too.
 

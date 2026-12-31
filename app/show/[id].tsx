@@ -6,13 +6,15 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { PersonRow } from '@/components/PersonRow';
+import { ServiceBadges } from '@/components/services';
 import { Button, Dropdown, ErrorView, Loading, Poster, ProgressBar, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
+import { servicesOf } from '@/lib/services';
 import { getEpisodes, getShow, type Episode, type Show } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
 import { openTrailer, seasonTrailerUrl, showTrailerUrl } from '@/lib/trailers';
-import { channelName, epCode, formatAirTime, formatDate, formatEpDate, hasAired, stripHtml, yearRange } from '@/lib/utils';
+import { epCode, formatAirTime, formatDate, formatEpDate, hasAired, stripHtml, yearRange } from '@/lib/utils';
 import { useTracker } from '@/store/tracker';
 
 type Tab = 'episodes' | 'about' | 'cast';
@@ -54,8 +56,9 @@ function Hero({ show, episodes }: { show: Show; episodes: Episode[] }) {
   const following = isFollowing(show.id);
   const aired = episodes.filter((e) => hasAired(e));
   const watchedCount = aired.filter((e) => isWatched(e.id)).length;
+  const services = servicesOf(show);
   const next = show._embedded?.nextepisode;
-  const meta = [yearRange(show), channelName(show), show.status].filter(Boolean).join(' · ');
+  const meta = [yearRange(show), show.status].filter(Boolean).join(' · ');
 
   return (
     <View>
@@ -73,6 +76,12 @@ function Hero({ show, episodes }: { show: Show; episodes: Episode[] }) {
             <Text style={styles.rating}>
               <Ionicons name="star" size={14} color={colors.accent} /> {show.rating.average.toFixed(1)} / 10
             </Text>
+          )}
+          {services.length > 0 && (
+            <View style={{ gap: 6 }}>
+              <Text style={styles.nextLabel}>WHERE TO WATCH</Text>
+              <ServiceBadges services={services} />
+            </View>
           )}
         </View>
       </View>

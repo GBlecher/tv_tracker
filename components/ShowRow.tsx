@@ -2,16 +2,18 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { ServiceBadges } from '@/components/services';
 import { Poster } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
+import { servicesOf } from '@/lib/services';
 import type { Show } from '@/lib/tvmaze';
-import { channelName, yearRange } from '@/lib/utils';
+import { yearRange } from '@/lib/utils';
 import { useTracker } from '@/store/tracker';
 
 export function ShowRow({ show, meta }: { show: Show; meta?: string }) {
   const { isFollowing, follow, unfollow } = useTracker();
   const following = isFollowing(show.id);
-  const details = [yearRange(show), channelName(show), show.genres.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
+  const details = [yearRange(show), show.genres.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
 
   return (
     <Link href={`/show/${show.id}`} asChild>
@@ -26,6 +28,7 @@ export function ShowRow({ show, meta }: { show: Show; meta?: string }) {
               {details}
             </Text>
           )}
+          <ServiceBadges services={servicesOf(show)} />
           {!!meta && <Text style={styles.highlight}>{meta}</Text>}
           {show.rating.average != null && (
             <Text style={styles.meta}>
