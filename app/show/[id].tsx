@@ -7,6 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { FinishedBanner } from '@/components/Finished';
 import { PersonRow } from '@/components/PersonRow';
+import { RelatedShows } from '@/components/RelatedShows';
 import { ServiceBadges } from '@/components/services';
 import { Button, Dropdown, ErrorView, Loading, Poster, ProgressBar, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkNow, useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
@@ -45,7 +46,12 @@ export default function ShowScreen() {
           { value: 'cast', label: 'Cast & Crew' },
         ]}
       />
-      {tab === 'episodes' && <Seasons show={show} episodes={episodes} />}
+      {tab === 'episodes' && (
+        <>
+          <Seasons show={show} episodes={episodes} />
+          <RelatedShows show={show} />
+        </>
+      )}
       {tab === 'about' && <About show={show} />}
       {tab === 'cast' && <Cast show={show} />}
     </ScrollView>
@@ -129,6 +135,9 @@ function Hero({ show, episodes }: { show: Show; episodes: Episode[] }) {
   );
 }
 
+/** With more seasons than this, the list starts folded into one row. */
+const MAX_LOOSE_SEASONS = 3;
+
 function Seasons({ show, episodes }: { show: Show; episodes: Episode[] }) {
   const { isWatched } = useTracker();
   const markNow = useMarkNow();
@@ -144,13 +153,33 @@ function Seasons({ show, episodes }: { show: Show; episodes: Episode[] }) {
   }, [episodes]);
 
   const [open, setOpen] = useState<number | null>(null);
+  const [listOpen, setListOpen] = useState(false);
 
   if (seasons.length === 0) return <Text style={[styles.meta, { padding: 16 }]}>No episodes announced yet.</Text>;
 
+  const folds = seasons.length > MAX_LOOSE_SEASONS;
+  const showList = !folds || listOpen;
+  const airedAll = episodes.filter((e) => hasAired(e));
+
   return (
     <View style={{ paddingHorizontal: 16, gap: 10 }}>
-      <Text style={styles.hint}>Tip: long-press a checkmark to mark every episode up to that one.</Text>
-      {seasons.map(([num, eps]) => {
+      {folds && (
+        <Pressable
+          style={[styles.season, styles.seasonHeader]}
+          onPress={() => setListOpen((o) => !o)}
+          role="button"
+          aria-expanded={listOpen}>
+          <Ionicons name={listOpen ? 'chevron-down' : 'chevron-forward'} size={18} color={colors.muted} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.seasonTitle}>{seasons.length} seasons</Text>
+            <Text style={styles.meta}>
+              {airedAll.filter((e) => isWatched(e.id)).length}/{airedAll.length} watched
+            </Text>
+          </View>
+        </Pressable>
+      )}
+      {showList && <Text style={styles.hint}>Tip: long-press a checkmark to mark every episode up to that one.</Text>}
+      {showList && seasons.map(([num, eps]) => {
         const aired = eps.filter((e) => hasAired(e));
         const watched = aired.filter((e) => isWatched(e.id)).length;
         const allWatched = aired.length > 0 && watched === aired.length;

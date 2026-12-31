@@ -49,6 +49,7 @@ export function PosterCard({
   subtitle,
   width = 110,
   footer,
+  titleLines = 1,
 }: {
   id: number;
   name: string;
@@ -56,12 +57,13 @@ export function PosterCard({
   subtitle?: string;
   width?: number;
   footer?: ReactNode;
+  titleLines?: number;
 }) {
   return (
     <Link href={`/show/${id}`} asChild>
       <Pressable style={{ width }}>
         <Poster image={image} width={width} />
-        <Text style={styles.cardTitle} numberOfLines={1}>
+        <Text style={styles.cardTitle} numberOfLines={titleLines}>
           {name}
         </Text>
         {!!subtitle && (
