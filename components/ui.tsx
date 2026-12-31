@@ -254,13 +254,10 @@ export function Segmented<T extends string>({
 export function Chip({
   label,
   active,
-  highlighted,
   onPress,
 }: {
   label: string;
   active?: boolean;
-  /** Accent outline, for options that stand out without being selected. */
-  highlighted?: boolean;
   onPress?: () => void;
 }) {
   return (
@@ -268,8 +265,8 @@ export function Chip({
       onPress={onPress}
       role="button"
       aria-selected={active}
-      style={[styles.chip, highlighted && { borderColor: colors.accent }, active && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
-      <Text style={[styles.chipText, highlighted && { color: colors.accent }, active && { color: colors.onAccent }]}>{label}</Text>
+      style={[styles.chip, active && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
+      <Text style={[styles.chipText, active && { color: colors.onAccent }]}>{label}</Text>
     </Pressable>
   );
 }
