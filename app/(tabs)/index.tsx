@@ -18,25 +18,34 @@ export default function ShowsScreen() {
   const groups = useMemo(() => {
     const watchNext: ShowProgress[] = [];
     const notStarted: ShowProgress[] = [];
-    const upToDate: ShowProgress[] = [];
+    const comingUp: ShowProgress[] = [];
+    const notAnnounced: ShowProgress[] = [];
     const finished: ShowProgress[] = [];
     for (const p of progress) {
       if (p.next && p.watchedCount > 0) watchNext.push(p);
       else if (p.next) notStarted.push(p);
       else if (p.finished) finished.push(p);
-      else upToDate.push(p);
+      else if (p.upcoming) comingUp.push(p);
+      else notAnnounced.push(p);
     }
     watchNext.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
     notStarted.sort((a, b) => b.show.addedAt - a.show.addedAt);
-    upToDate.sort((a, b) => (a.upcoming?.airstamp ?? '9').localeCompare(b.upcoming?.airstamp ?? '9'));
+    comingUp.sort((a, b) => (a.upcoming?.airstamp ?? '9').localeCompare(b.upcoming?.airstamp ?? '9'));
+    notAnnounced.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
     finished.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
-    return { watchNext, notStarted, upToDate, finished };
+    return { watchNext, notStarted, comingUp, notAnnounced, finished };
   }, [progress]);
 
   const watchNext = groups.watchNext.filter((p) => matches(p.services));
   const notStarted = groups.notStarted.filter((p) => matches(p.services));
-  const upToDate = groups.upToDate.filter((p) => matches(p.services));
-  const finished = groups.finished.filter((p) => matches(p.services));
+  // Everything the user is caught up on, by whether more is coming.
+  const caughtUp = [
+    { title: 'Coming up', shows: groups.comingUp },
+    { title: 'Not announced yet', shows: groups.notAnnounced },
+    { title: 'Finished', shows: groups.finished },
+  ]
+    .map((g) => ({ ...g, shows: g.shows.filter((p) => matches(p.services)) }))
+    .filter((g) => g.shows.length > 0);
 
   if (!ready || loading) return <Loading />;
   if (error) return <ErrorView error={error} onRetry={reload} />;
@@ -60,7 +69,7 @@ export default function ShowsScreen() {
       contentContainerStyle={{ paddingBottom: 32 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} tintColor={colors.accent} />}>
       <ServiceFilterBar {...filterBar} />
-      {watchNext.length + notStarted.length + upToDate.length + finished.length === 0 && (
+      {watchNext.length + notStarted.length + caughtUp.length === 0 && (
         <EmptyState icon="funnel-outline" title="No matching shows" message="None of your shows are on the selected services." />
       )}
       {watchNext.length > 0 && (
@@ -81,23 +90,14 @@ export default function ShowsScreen() {
         </>
       )}
 
-      {upToDate.length > 0 && (
-        <>
-          <SectionHeader title="Up to date" />
-          {upToDate.map((p) => (
+      {caughtUp.map((g) => (
+        <View key={g.title}>
+          <SectionHeader title={g.title} />
+          {g.shows.map((p) => (
             <CaughtUpCard key={p.show.id} progress={p} />
           ))}
-        </>
-      )}
-
-      {finished.length > 0 && (
-        <>
-          <SectionHeader title="Finished" />
-          {finished.map((p) => (
-            <CaughtUpCard key={p.show.id} progress={p} />
-          ))}
-        </>
-      )}
+        </View>
+      ))}
     </ScrollView>
   );
 }
@@ -108,7 +108,7 @@ function caughtUpText(p: ShowProgress) {
     const date = p.upcoming.airstamp ?? p.upcoming.airdate;
     return `${epCode(p.upcoming)} airs ${formatDate(date, { weekday: 'short', month: 'short', day: 'numeric' })}`;
   }
-  return p.aired.length === 0 ? 'No episodes yet' : 'All caught up · next episode not announced yet';
+  return p.aired.length === 0 ? 'No episodes yet' : 'All caught up · no new episodes listed';
 }
 
 function CaughtUpCard({ progress: p }: { progress: ShowProgress }) {
