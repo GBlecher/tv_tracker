@@ -10,19 +10,22 @@ import { colors, radius } from '@/constants/theme';
 import { getCrossovers, watchFirst } from '@/lib/crossovers';
 import { useAsync } from '@/lib/useAsync';
 import { useMyShows, type ShowProgress } from '@/lib/useMyShows';
-import { epCode, epDate, formatDate } from '@/lib/utils';
+import { epCode, epDate, formatDate, localDayKey } from '@/lib/utils';
 import { useTracker } from '@/store/tracker';
 
-/** A started show moves to "Not watched in a while" with this many episodes waiting... */
-const STALE_EPISODES = 5;
-/** ...and nothing watched for this long although there was something to watch. */
-const STALE_AFTER = 30 * 24 * 60 * 60 * 1000;
+/** Days an episode can be out, with nothing watched, before a show counts as not watched in a while. */
+const STALE_DAYS = 30;
+/** The same goes after this many releases since the last watch. Episodes out on one day are one release. */
+const STALE_RELEASES = 5;
 
+/** Only shows with something to watch can be stale; waiting for new episodes never counts. */
 function isStale(p: ShowProgress) {
-  if (!p.next || p.aired.length - p.watchedCount < STALE_EPISODES) return false;
-  // Waiting for a new season doesn't count: the clock starts once the next episode is out.
+  if (!p.next) return false;
   const waitingSince = Math.max(p.lastWatchedAt, epDate(p.next)?.getTime() ?? 0);
-  return Date.now() - waitingSince >= STALE_AFTER;
+  if (Date.now() - waitingSince >= STALE_DAYS * 24 * 60 * 60 * 1000) return true;
+  // Episodes that were already out at the last watch don't count, so catching up on an old show is fine.
+  const missed = p.aired.slice(p.aired.indexOf(p.next)).filter((e) => (epDate(e)?.getTime() ?? 0) > p.lastWatchedAt);
+  return new Set(missed.map((e) => localDayKey(e))).size >= STALE_RELEASES;
 }
 
 export default function ShowsScreen() {
