@@ -2,7 +2,9 @@ import { Link, router } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { ServiceBadges, ServiceFilterBar, useServiceFilter } from '@/components/services';
 import { Button, EmptyState, ErrorView, Loading, Poster, ProgressBar, SectionHeader, WatchToggle } from '@/components/ui';
+import { useMarkNow } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
 import { useMyShows, type ShowProgress } from '@/lib/useMyShows';
 import { epCode, formatDate } from '@/lib/utils';
@@ -11,21 +13,30 @@ import { useTracker } from '@/store/tracker';
 export default function ShowsScreen() {
   const { stats, ready } = useTracker();
   const { progress, loading, refreshing, error, reload } = useMyShows();
+  const { matches, ...filterBar } = useServiceFilter(useMemo(() => progress.map((p) => p.services), [progress]));
 
-  const { watchNext, notStarted, upToDate } = useMemo(() => {
+  const groups = useMemo(() => {
     const watchNext: ShowProgress[] = [];
     const notStarted: ShowProgress[] = [];
     const upToDate: ShowProgress[] = [];
+    const finished: ShowProgress[] = [];
     for (const p of progress) {
       if (p.next && p.watchedCount > 0) watchNext.push(p);
       else if (p.next) notStarted.push(p);
+      else if (p.finished) finished.push(p);
       else upToDate.push(p);
     }
     watchNext.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
     notStarted.sort((a, b) => b.show.addedAt - a.show.addedAt);
     upToDate.sort((a, b) => (a.upcoming?.airstamp ?? '9').localeCompare(b.upcoming?.airstamp ?? '9'));
-    return { watchNext, notStarted, upToDate };
+    finished.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
+    return { watchNext, notStarted, upToDate, finished };
   }, [progress]);
+
+  const watchNext = groups.watchNext.filter((p) => matches(p.services));
+  const notStarted = groups.notStarted.filter((p) => matches(p.services));
+  const upToDate = groups.upToDate.filter((p) => matches(p.services));
+  const finished = groups.finished.filter((p) => matches(p.services));
 
   if (!ready || loading) return <Loading />;
   if (error) return <ErrorView error={error} onRetry={reload} />;
@@ -48,6 +59,10 @@ export default function ShowsScreen() {
       style={{ backgroundColor: colors.bg }}
       contentContainerStyle={{ paddingBottom: 32 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} tintColor={colors.accent} />}>
+      <ServiceFilterBar {...filterBar} />
+      {watchNext.length + notStarted.length + upToDate.length + finished.length === 0 && (
+        <EmptyState icon="funnel-outline" title="No matching shows" message="None of your shows are on the selected services." />
+      )}
       {watchNext.length > 0 && (
         <>
           <SectionHeader title="Watch next" />
@@ -70,25 +85,16 @@ export default function ShowsScreen() {
         <>
           <SectionHeader title="Up to date" />
           {upToDate.map((p) => (
-            <Link key={p.show.id} href={`/show/${p.show.id}`} asChild>
-              <Pressable style={styles.card}>
-                <Poster image={p.show.image} width={56} />
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Text style={styles.showName}>{p.show.name}</Text>
-                  <Text style={styles.muted}>
-                    {p.upcoming
-                      ? `${epCode(p.upcoming)} airs ${formatDate(p.upcoming.airstamp ?? p.upcoming.airdate, {
-                          weekday: 'short',
-                          month: 'short',
-                          day: 'numeric',
-                        })}`
-                      : p.aired.length === 0
-                        ? 'No episodes yet'
-                        : 'All caught up · no upcoming episodes'}
-                  </Text>
-                </View>
-              </Pressable>
-            </Link>
+            <CaughtUpCard key={p.show.id} progress={p} />
+          ))}
+        </>
+      )}
+
+      {finished.length > 0 && (
+        <>
+          <SectionHeader title="Finished" />
+          {finished.map((p) => (
+            <CaughtUpCard key={p.show.id} progress={p} />
           ))}
         </>
       )}
@@ -96,8 +102,32 @@ export default function ShowsScreen() {
   );
 }
 
+function caughtUpText(p: ShowProgress) {
+  if (p.finished) return `Series ended · all ${p.aired.length} episodes watched`;
+  if (p.upcoming) {
+    const date = p.upcoming.airstamp ?? p.upcoming.airdate;
+    return `${epCode(p.upcoming)} airs ${formatDate(date, { weekday: 'short', month: 'short', day: 'numeric' })}`;
+  }
+  return p.aired.length === 0 ? 'No episodes yet' : 'All caught up · next episode not announced yet';
+}
+
+function CaughtUpCard({ progress: p }: { progress: ShowProgress }) {
+  return (
+    <Link href={`/show/${p.show.id}`} asChild>
+      <Pressable style={styles.card}>
+        <Poster image={p.show.image} width={56} />
+        <View style={{ flex: 1, gap: 4 }}>
+          <Text style={styles.showName}>{p.show.name}</Text>
+          <Text style={styles.muted}>{caughtUpText(p)}</Text>
+          <ServiceBadges services={p.services} />
+        </View>
+      </Pressable>
+    </Link>
+  );
+}
+
 function WatchNextCard({ progress: p }: { progress: ShowProgress }) {
-  const { setWatched } = useTracker();
+  const markNow = useMarkNow();
   const next = p.next!;
   const left = p.aired.length - p.watchedCount;
 
@@ -121,9 +151,10 @@ function WatchNextCard({ progress: p }: { progress: ShowProgress }) {
           <Text style={styles.muted}>
             {left} episode{left === 1 ? '' : 's'} left
           </Text>
+          <ServiceBadges services={p.services} />
         </Pressable>
       </Link>
-      <WatchToggle watched={false} size={38} onPress={() => setWatched(p.show, [next], true)} />
+      <WatchToggle watched={false} size={38} onPress={() => markNow(p.show, [next])} />
     </View>
   );
 }

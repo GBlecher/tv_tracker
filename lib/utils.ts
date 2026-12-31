@@ -43,6 +43,15 @@ export function hasAired(ep: Pick<Episode, 'airstamp' | 'airdate'>, now = Date.n
   return !!d && d.getTime() <= now;
 }
 
+/** True when a show has ended for good and every episode of it has been watched. */
+export function isFinished(status: string, episodes: Episode[], isWatched: (id: number) => boolean, now = Date.now()) {
+  if (status !== 'Ended') return false;
+  const aired = episodes.filter((e) => hasAired(e, now));
+  // Undated episodes of an ended show can't be marked watched, so only future-dated ones count as "coming".
+  const coming = episodes.some((e) => epDate(e) && !hasAired(e, now));
+  return aired.length > 0 && !coming && aired.every((e) => isWatched(e.id));
+}
+
 /** The day (YYYY-MM-DD) an episode airs in the user's timezone. */
 export function localDayKey(ep: Pick<Episode, 'airstamp' | 'airdate'>) {
   const d = epDate(ep);

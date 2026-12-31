@@ -37,6 +37,7 @@ export interface Show {
     cast?: CastMember[];
     crew?: CrewMember[];
     seasons?: Season[];
+    episodes?: Episode[];
     nextepisode?: Episode;
     previousepisode?: Episode;
   };
@@ -186,6 +187,14 @@ export function getShow(id: number | string) {
 export async function getEpisodes(showId: number | string) {
   const eps = await get<Episode[]>(`/shows/${showId}/episodes`);
   return eps.filter((e) => e.number != null);
+}
+
+/** A show together with its regular episodes, in one request. */
+export function getShowWithEpisodes(id: number | string) {
+  return get<Show>(`/shows/${id}?embed=episodes`).then((show) => ({
+    show,
+    episodes: (show._embedded?.episodes ?? []).filter((e) => e.number != null),
+  }));
 }
 
 export async function getEpisode(id: number | string) {

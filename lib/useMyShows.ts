@@ -1,12 +1,15 @@
 import { useMemo } from 'react';
 
-import { getEpisodes, type Episode } from '@/lib/tvmaze';
+import { servicesOf } from '@/lib/services';
+import { getShowWithEpisodes, type Episode } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
-import { hasAired } from '@/lib/utils';
+import { hasAired, isFinished } from '@/lib/utils';
 import { useTracker, type TrackedShow } from '@/store/tracker';
 
 export interface ShowProgress {
   show: TrackedShow;
+  /** Where the show can be watched, e.g. ["Hulu"]. */
+  services: string[];
   episodes: Episode[];
   aired: Episode[];
   watchedCount: number;
@@ -15,6 +18,8 @@ export interface ShowProgress {
   /** Next episode that hasn't aired yet. */
   upcoming?: Episode;
   lastWatchedAt: number;
+  /** The show has ended and everything has been watched. */
+  finished: boolean;
 }
 
 export function useMyShows() {
@@ -29,11 +34,14 @@ export function useMyShows() {
   const key = ids.join(',');
 
   const { data, error, loading, reload } = useAsync(async () => {
-    const results = await Promise.allSettled(ids.map((id) => getEpisodes(id)));
-    const map: Record<number, Episode[]> = {};
+    const results = await Promise.allSettled(ids.map((id) => getShowWithEpisodes(id)));
+    const map: Record<number, { episodes: Episode[]; services: string[]; status: string }> = {};
     ids.forEach((id, i) => {
       const r = results[i];
-      map[id] = r.status === 'fulfilled' ? r.value : [];
+      map[id] =
+        r.status === 'fulfilled'
+          ? { episodes: r.value.episodes, services: servicesOf(r.value.show), status: r.value.show.status }
+          : { episodes: [], services: [], status: '' };
     });
     return { key, map };
   }, [key]);
@@ -45,17 +53,20 @@ export function useMyShows() {
     return ids
       .filter((id) => shows[id])
       .map((id) => {
-        const episodes = map[id] ?? [];
+        const episodes = map[id]?.episodes ?? [];
         const aired = episodes.filter((e) => hasAired(e, now));
         const watchedEps = aired.filter((e) => watched[e.id]);
         return {
           show: shows[id],
+          services: map[id]?.services ?? [],
           episodes,
           aired,
           watchedCount: watchedEps.length,
           next: aired.find((e) => !watched[e.id]),
           upcoming: episodes.find((e) => !hasAired(e, now)),
           lastWatchedAt: Math.max(shows[id].addedAt, ...watchedEps.map((e) => watched[e.id].at)),
+          // The live status: the saved one dates from when the show was added.
+          finished: isFinished(map[id]?.status ?? '', episodes, (e) => !!watched[e], now),
         };
       });
   }, [data, ids, shows, watched]);

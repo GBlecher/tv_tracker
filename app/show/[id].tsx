@@ -5,14 +5,17 @@ import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { FinishedBanner } from '@/components/Finished';
 import { PersonRow } from '@/components/PersonRow';
+import { ServiceBadges } from '@/components/services';
 import { Button, Dropdown, ErrorView, Loading, Poster, ProgressBar, Segmented, WatchToggle } from '@/components/ui';
-import { useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
+import { useMarkNow, useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
+import { servicesOf } from '@/lib/services';
 import { getEpisodes, getShow, type Episode, type Show } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
 import { openTrailer, seasonTrailerUrl, showTrailerUrl } from '@/lib/trailers';
-import { channelName, epCode, formatAirTime, formatDate, formatEpDate, hasAired, stripHtml, yearRange } from '@/lib/utils';
+import { epCode, formatAirTime, formatDate, formatEpDate, hasAired, isFinished, stripHtml, yearRange } from '@/lib/utils';
 import { useTracker } from '@/store/tracker';
 
 type Tab = 'episodes' | 'about' | 'cast';
@@ -54,8 +57,9 @@ function Hero({ show, episodes }: { show: Show; episodes: Episode[] }) {
   const following = isFollowing(show.id);
   const aired = episodes.filter((e) => hasAired(e));
   const watchedCount = aired.filter((e) => isWatched(e.id)).length;
+  const services = servicesOf(show);
   const next = show._embedded?.nextepisode;
-  const meta = [yearRange(show), channelName(show), show.status].filter(Boolean).join(' · ');
+  const meta = [yearRange(show), show.status].filter(Boolean).join(' · ');
 
   return (
     <View>
@@ -74,6 +78,14 @@ function Hero({ show, episodes }: { show: Show; episodes: Episode[] }) {
               <Ionicons name="star" size={14} color={colors.accent} /> {show.rating.average.toFixed(1)} / 10
             </Text>
           )}
+          <View style={{ gap: 6 }}>
+            <Text style={styles.nextLabel}>WHERE TO WATCH</Text>
+            {services.length > 0 ? (
+              <ServiceBadges services={services} />
+            ) : (
+              <Text style={styles.meta}>No streaming service listed</Text>
+            )}
+          </View>
         </View>
       </View>
 
@@ -93,6 +105,7 @@ function Hero({ show, episodes }: { show: Show; episodes: Episode[] }) {
             </Text>
           </View>
         )}
+        {isFinished(show.status, episodes, isWatched) && <FinishedBanner name={show.name} />}
         {next && (
           <Link href={`/episode/${next.id}`} asChild>
             <Pressable style={styles.nextCard}>
@@ -117,7 +130,8 @@ function Hero({ show, episodes }: { show: Show; episodes: Episode[] }) {
 }
 
 function Seasons({ show, episodes }: { show: Show; episodes: Episode[] }) {
-  const { isWatched, setWatched } = useTracker();
+  const { isWatched } = useTracker();
+  const markNow = useMarkNow();
   const markWatched = useMarkWatched();
   const unmarkWatched = useUnmarkWatched();
   const seasons = useMemo(() => {
@@ -195,7 +209,7 @@ function Seasons({ show, episodes }: { show: Show; episodes: Episode[] }) {
                       watched={w}
                       disabled={!isAired}
                       onPress={() => (w ? unmarkWatched(show, e, episodes) : markWatched(show, e, episodes))}
-                      onLongPress={() => setWatched(show, episodes.slice(0, episodes.indexOf(e) + 1).filter((x) => hasAired(x)), true)}
+                      onLongPress={() => markNow(show, episodes.slice(0, episodes.indexOf(e) + 1).filter((x) => hasAired(x)))}
                     />
                   </View>
                 );

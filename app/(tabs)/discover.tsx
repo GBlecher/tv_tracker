@@ -3,9 +3,11 @@ import { Link } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { ServiceBadges, ServiceFilterBar, useServiceFilter } from '@/components/services';
 import { ShowRow } from '@/components/ShowRow';
 import { EmptyState, ErrorView, Loading, Poster, PosterCard, SectionHeader } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
+import { servicesOf } from '@/lib/services';
 import { getSchedule, getWebSchedule, searchPeople, searchShows, type Episode, type Show } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
 import { addDays, epDate, formatAirTime, formatDate, localDayKey, toISODate, uniqueBy } from '@/lib/utils';
@@ -43,8 +45,7 @@ async function loadDiscover() {
       .filter(isEnglish),
     (s) => s.id
   )
-    .sort((a, b) => b.weight - a.weight || (b.rating.average ?? 0) - (a.rating.average ?? 0))
-    .slice(0, 20);
+    .sort((a, b) => b.weight - a.weight || (b.rating.average ?? 0) - (a.rating.average ?? 0));
 
   const premieres = uniqueBy(
     all.filter((e) => e.number === 1),
@@ -110,15 +111,18 @@ function SearchResults({ query }: { query: string }) {
     },
     [query]
   );
+  const { matches, ...filterBar } = useServiceFilter(useMemo(() => (data?.shows ?? []).map(servicesOf), [data]));
 
   if (loading && !data) return <Loading />;
   if (error) return <ErrorView error={error} onRetry={reload} />;
   if (!data || (data.shows.length === 0 && data.people.length === 0))
     return <EmptyState icon="search" title="No results" message={`Nothing found for “${query}”.`} />;
 
+  const shows = data.shows.filter((s) => matches(servicesOf(s)));
+
   return (
     <FlatList
-      data={data.shows}
+      data={shows}
       keyExtractor={(s) => String(s.id)}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingBottom: 32 }}
@@ -139,9 +143,13 @@ function SearchResults({ query }: { query: string }) {
               ))}
             </ScrollView>
             {data.shows.length > 0 && <SectionHeader title="Shows" />}
+            <ServiceFilterBar {...filterBar} />
           </View>
         ) : (
-          <SectionHeader title="Shows" />
+          <View>
+            <SectionHeader title="Shows" />
+            <ServiceFilterBar {...filterBar} />
+          </View>
         )
       }
       renderItem={({ item }) => <ShowRow show={item} />}
@@ -151,45 +159,57 @@ function SearchResults({ query }: { query: string }) {
 
 function Browse() {
   const { data, error, loading, reload } = useAsync(loadDiscover, []);
+  const { matches, ...filterBar } = useServiceFilter(
+    useMemo(() => {
+      if (!data) return [];
+      const episodes = [...data.comingSoon, ...data.justPremiered, ...data.streaming, ...data.tonight];
+      return uniqueBy([...data.trending, ...episodes.map((e) => e.show!)], (s) => s.id).map(servicesOf);
+    }, [data])
+  );
 
   if (loading && !data) return <Loading label="Loading what's on…" />;
   if (error || !data) return <ErrorView error={error ?? new Error('No data')} onRetry={reload} />;
 
+  const onService = (e: Episode) => matches(servicesOf(e.show));
+  const tonight = data.tonight.filter(onService);
+
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
-      <Rail title="Trending now">
-        {data.trending.map((s) => (
-          <PosterCard key={s.id} id={s.id} name={s.name} image={s.image} subtitle={s.network?.name ?? s.webChannel?.name} />
+      <ServiceFilterBar {...filterBar} />
+      <Rail title="Trending now" empty="Nothing trending on the selected services.">
+        {data.trending.filter((s) => matches(servicesOf(s))).slice(0, 20).map((s) => (
+          <PosterCard key={s.id} id={s.id} name={s.name} image={s.image} footer={<ServiceBadges services={servicesOf(s)} />} />
         ))}
       </Rail>
 
       <Rail title="Coming soon" empty="No premieres scheduled in the next few days.">
-        {data.comingSoon.map((e) => (
+        {data.comingSoon.filter(onService).map((e) => (
           <PremiereCard key={e.id} episode={e} />
         ))}
       </Rail>
 
       <Rail title="Just premiered" empty="No recent premieres.">
-        {data.justPremiered.map((e) => (
+        {data.justPremiered.filter(onService).map((e) => (
           <PremiereCard key={e.id} episode={e} />
         ))}
       </Rail>
 
       <Rail title="Streaming today" empty="Nothing new on streaming today.">
-        {data.streaming.map((e) => (
+        {data.streaming.filter(onService).map((e) => (
           <PosterCard
             key={e.id}
             id={e.show!.id}
             name={e.show!.name}
             image={e.show!.image}
-            subtitle={`${e.show!.webChannel?.name ?? ''} · S${e.season}E${e.number}`}
+            subtitle={`S${e.season}E${e.number}`}
+            footer={<ServiceBadges services={servicesOf(e.show)} />}
           />
         ))}
       </Rail>
 
       <SectionHeader title="On TV tonight" />
-      {data.tonight.length === 0 && <Text style={[styles.muted, { paddingHorizontal: 16 }]}>Nothing scheduled.</Text>}
-      {data.tonight.slice(0, 25).map((e) => (
+      {tonight.length === 0 && <Text style={[styles.muted, { paddingHorizontal: 16 }]}>Nothing scheduled.</Text>}
+      {tonight.slice(0, 25).map((e) => (
         <ShowRow
           key={e.id}
           show={e.show!}
@@ -223,7 +243,7 @@ function PremiereCard({ episode: e }: { episode: Episode }) {
   );
   return (
     <View>
-      <PosterCard id={e.show!.id} name={e.show!.name} image={e.show!.image} subtitle={`${label} · ${date}`} />
+      <PosterCard id={e.show!.id} name={e.show!.name} image={e.show!.image} subtitle={`${label} · ${date}`} footer={<ServiceBadges services={servicesOf(e.show)} />} />
       {e.season === 1 && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>NEW</Text>

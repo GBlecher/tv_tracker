@@ -48,12 +48,14 @@ export function PosterCard({
   image,
   subtitle,
   width = 110,
+  footer,
 }: {
   id: number;
   name: string;
   image: TvImage;
   subtitle?: string;
   width?: number;
+  footer?: ReactNode;
 }) {
   return (
     <Link href={`/show/${id}`} asChild>
@@ -67,6 +69,7 @@ export function PosterCard({
             {subtitle}
           </Text>
         )}
+        {!!footer && <View style={{ marginTop: 4 }}>{footer}</View>}
       </Pressable>
     </Link>
   );
@@ -248,12 +251,25 @@ export function Segmented<T extends string>({
   );
 }
 
-export function Chip({ label, active, onPress }: { label: string; active?: boolean; onPress?: () => void }) {
+export function Chip({
+  label,
+  active,
+  highlighted,
+  onPress,
+}: {
+  label: string;
+  active?: boolean;
+  /** Accent outline, for options that stand out without being selected. */
+  highlighted?: boolean;
+  onPress?: () => void;
+}) {
   return (
     <Pressable
       onPress={onPress}
-      style={[styles.chip, active && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
-      <Text style={[styles.chipText, active && { color: colors.onAccent }]}>{label}</Text>
+      role="button"
+      aria-selected={active}
+      style={[styles.chip, highlighted && { borderColor: colors.accent }, active && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
+      <Text style={[styles.chipText, highlighted && { color: colors.accent }, active && { color: colors.onAccent }]}>{label}</Text>
     </Pressable>
   );
 }
