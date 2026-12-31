@@ -27,7 +27,7 @@ Detail screens: **Show** (summary, seasons/episodes with watch toggles, cast & c
 
 **Where to watch:** every show carries a badge with its service (Hulu, Disney+, HBO Max, ...). Pick yours under *Profile → My streaming services* to highlight them, and use the chips on **Shows** and **Discover** to filter by one or all of them. Discover also filters by category, type, rating and status, and can hide shows you follow. Only streaming services are listed: TV networks are shown as the service that normally carries them (CBS → Paramount+, see `lib/services.ts`), and shows without a known one get no badge. This is not a per-country availability check. The choice is stored on the device only.
 
-A show with more than three seasons folds them into one row. Below the seasons, *Related series* lists spin-offs and sister shows, found by title plus a short list of known families in `lib/related.ts` (TVmaze's API has no such data).
+A show with more than three seasons folds them into one row. Below the seasons, *Related series* lists spin-offs and sister shows, from a list of families in `lib/related.ts` based on TVmaze's relation pages (its API has no such data), plus shows with the same "Title: Subtitle" pattern.
 
 Watching the last episode of a series that has ended shows a "That's all, folks!" banner, which also stays on the show's page.
 
