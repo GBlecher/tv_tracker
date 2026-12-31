@@ -77,12 +77,14 @@ function Hero({ show, episodes }: { show: Show; episodes: Episode[] }) {
               <Ionicons name="star" size={14} color={colors.accent} /> {show.rating.average.toFixed(1)} / 10
             </Text>
           )}
-          {services.length > 0 && (
-            <View style={{ gap: 6 }}>
-              <Text style={styles.nextLabel}>WHERE TO WATCH</Text>
+          <View style={{ gap: 6 }}>
+            <Text style={styles.nextLabel}>WHERE TO WATCH</Text>
+            {services.length > 0 ? (
               <ServiceBadges services={services} />
-            </View>
-          )}
+            ) : (
+              <Text style={styles.meta}>No streaming service listed</Text>
+            )}
+          </View>
         </View>
       </View>
 

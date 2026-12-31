@@ -11,7 +11,7 @@ import { useServices } from '@/store/services';
 export default function ServicesScreen() {
   const { mine } = useServices();
   const { progress } = useMyShows();
-  // Channels of the user's own shows, plus anything picked earlier so it can always be switched off.
+  // Smaller services the user's own shows are on, plus anything picked earlier so it can always be switched off.
   const others = useMemo(
     () =>
       [...new Set([...mine, ...progress.flatMap((p) => p.services)])]
@@ -28,7 +28,7 @@ export default function ServicesScreen() {
       <ServiceList names={MAIN_SERVICES} />
       {others.length > 0 && (
         <>
-          <SectionHeader title="Other channels from your shows" />
+          <SectionHeader title="Other services from your shows" />
           <ServiceList names={others} />
         </>
       )}
