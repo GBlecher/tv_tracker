@@ -2,10 +2,13 @@ import { Link, router } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { CrossoverTag } from '@/components/Crossover';
 import { ServiceBadges, ServiceFilterBar, useServiceFilter } from '@/components/services';
 import { Button, EmptyState, ErrorView, Loading, Poster, ProgressBar, SectionHeader, WatchToggle } from '@/components/ui';
 import { useMarkNow } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
+import { getCrossovers } from '@/lib/crossovers';
+import { useAsync } from '@/lib/useAsync';
 import { useMyShows, type ShowProgress } from '@/lib/useMyShows';
 import { epCode, formatDate } from '@/lib/utils';
 import { useTracker } from '@/store/tracker';
@@ -130,6 +133,7 @@ function WatchNextCard({ progress: p }: { progress: ShowProgress }) {
   const markNow = useMarkNow();
   const next = p.next!;
   const left = p.aired.length - p.watchedCount;
+  const { data: crossovers } = useAsync(() => getCrossovers(p.show.id, [next]), [next.id]);
 
   return (
     <View style={styles.card}>
@@ -151,6 +155,7 @@ function WatchNextCard({ progress: p }: { progress: ShowProgress }) {
           <Text style={styles.muted}>
             {left} episode{left === 1 ? '' : 's'} left
           </Text>
+          <CrossoverTag parts={crossovers?.[next.id]} episodeId={next.id} />
           <ServiceBadges services={p.services} />
         </Pressable>
       </Link>

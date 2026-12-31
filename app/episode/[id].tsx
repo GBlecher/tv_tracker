@@ -2,6 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, Stack, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { CrossoverCard } from '@/components/Crossover';
 import { PersonRow } from '@/components/PersonRow';
 import { Button, Dropdown, ErrorView, Loading, Poster } from '@/components/ui';
 import { useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
@@ -86,6 +87,8 @@ export default function EpisodeScreen() {
             <Text style={styles.noticeText}>This episode hasn't aired yet.</Text>
           </View>
         )}
+
+        <CrossoverCard show={show} episode={e} />
 
         <Button
           title="Find episode promo"

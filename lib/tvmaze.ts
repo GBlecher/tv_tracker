@@ -197,6 +197,11 @@ export function getShowWithEpisodes(id: number | string) {
   }));
 }
 
+/** Every episode including specials, which some crossovers are filed under. */
+export function getEpisodesWithSpecials(showId: number | string) {
+  return get<Episode[]>(`/shows/${showId}/episodes?specials=1`);
+}
+
 export async function getEpisode(id: number | string) {
   const ep = await get<Episode>(`/episodes/${id}?embed[]=show&embed[]=guestcast&embed[]=guestcrew`);
   // Guest crew uses `guestCrewType` instead of the `type` field show crew uses.
