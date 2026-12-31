@@ -5,6 +5,7 @@ import * as WebBrowser from 'expo-web-browser';
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { CrossoverTag, WatchFirstTag } from '@/components/Crossover';
 import { FinishedBanner } from '@/components/Finished';
 import { PersonRow } from '@/components/PersonRow';
 import { RelatedShows } from '@/components/RelatedShows';
@@ -12,6 +13,7 @@ import { ServiceBadges } from '@/components/services';
 import { Button, Dropdown, ErrorView, Loading, Poster, ProgressBar, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkNow, useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
+import { getCrossovers, watchFirst } from '@/lib/crossovers';
 import { servicesOf } from '@/lib/services';
 import { getEpisodes, getShow, type Episode, type Show } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
@@ -154,6 +156,7 @@ function Seasons({ show, episodes }: { show: Show; episodes: Episode[] }) {
 
   const [open, setOpen] = useState<number | null>(null);
   const [listOpen, setListOpen] = useState(false);
+  const { data: crossovers } = useAsync(() => getCrossovers(show.id, episodes), [show.id]);
 
   if (seasons.length === 0) return <Text style={[styles.meta, { padding: 16 }]}>No episodes announced yet.</Text>;
 
@@ -225,6 +228,10 @@ function Seasons({ show, episodes }: { show: Show; episodes: Episode[] }) {
                           <Text style={styles.meta}>
                             {isAired ? formatEpDate(e) : `Airs ${formatEpDate(e)}`}
                           </Text>
+                          <CrossoverTag parts={crossovers?.[e.id]} episodeId={e.id} />
+                          {crossovers && !w && (
+                            <WatchFirstTag parts={watchFirst(e, episodes[episodes.indexOf(e) - 1], crossovers, isWatched)} />
+                          )}
                         </View>
                       </Pressable>
                     </Link>

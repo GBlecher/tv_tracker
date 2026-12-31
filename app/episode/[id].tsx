@@ -2,10 +2,12 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, Stack, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { CrossoverCard, WatchFirst } from '@/components/Crossover';
 import { PersonRow } from '@/components/PersonRow';
 import { Button, Dropdown, ErrorView, Loading, Poster } from '@/components/ui';
 import { useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
+import { getCrossovers, watchFirst } from '@/lib/crossovers';
 import { getEpisode, getEpisodes, type Episode } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
 import { episodeTrailerUrl, openTrailer } from '@/lib/trailers';
@@ -23,6 +25,11 @@ export default function EpisodeScreen() {
     const idx = all.findIndex((e) => e.id === episode.id);
     return { episode, prev: idx > 0 ? all[idx - 1] : undefined, next: idx >= 0 ? all[idx + 1] : undefined };
   }, [id]);
+
+  const { data: crossovers } = useAsync(async () => {
+    if (!data?.episode.show) return {};
+    return getCrossovers(data.episode.show.id, data.prev ? [data.prev, data.episode] : [data.episode]);
+  }, [data?.episode.id]);
 
   if (loading && !data) return <Loading />;
   if (error || !data) return <ErrorView error={error ?? new Error('Episode not found')} onRetry={reload} />;
@@ -72,6 +79,8 @@ export default function EpisodeScreen() {
           )}
         </View>
 
+        {crossovers && !watched && <WatchFirst parts={watchFirst(e, prev, crossovers, isWatched)} />}
+
         {aired ? (
           <Button
             title={watched ? 'Watched' : 'Mark as watched'}
@@ -86,6 +95,8 @@ export default function EpisodeScreen() {
             <Text style={styles.noticeText}>This episode hasn't aired yet.</Text>
           </View>
         )}
+
+        <CrossoverCard show={show} episode={e} />
 
         <Button
           title="Find episode promo"

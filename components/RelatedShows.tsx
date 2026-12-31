@@ -1,22 +1,33 @@
-import { ScrollView, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { ServiceBadges } from '@/components/services';
 import { PosterCard, SectionHeader } from '@/components/ui';
+import { colors } from '@/constants/theme';
 import { getRelatedShows } from '@/lib/related';
 import { servicesOf } from '@/lib/services';
 import type { Show } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
 import { yearRange } from '@/lib/utils';
 
-/** Spin-offs and sister shows. Takes no space when there are none. */
+/** Spin-offs and sister shows, then remakes. Takes no space when there are none. */
 export function RelatedShows({ show }: { show: Show }) {
   const { data } = useAsync(() => getRelatedShows(show), [show.id]);
-  if (!data?.length) return null;
+  return (
+    <>
+      <ShowRail title="Related series" shows={data?.family ?? []} />
+      <ShowRail title="Remakes & other versions" note="Same title or idea, but a separate story." shows={data?.remakes ?? []} />
+    </>
+  );
+}
+
+function ShowRail({ title, note, shows }: { title: string; note?: string; shows: Show[] }) {
+  if (shows.length === 0) return null;
   return (
     <View>
-      <SectionHeader title="Related series" />
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 16, gap: 12 }}>
-        {data.map((s) => (
+      <SectionHeader title={title} />
+      {!!note && <Text style={styles.note}>{note}</Text>}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.list}>
+        {shows.map((s) => (
           <PosterCard
             key={s.id}
             id={s.id}
@@ -32,3 +43,8 @@ export function RelatedShows({ show }: { show: Show }) {
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  note: { color: colors.muted, fontSize: 13, paddingHorizontal: 16, marginTop: -6, marginBottom: 12 },
+  list: { paddingHorizontal: 16, gap: 12 },
+});
