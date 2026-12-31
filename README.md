@@ -18,7 +18,7 @@ npx expo start        # press a (Android), i (iOS), w (web) — or scan the QR c
 
 | Tab | What it does |
 | --- | --- |
-| **Shows** | Watch list: *Watch next* (with one-tap "mark watched"), *Haven't started*, *Up to date* (more may come), *Finished* (series ended, everything watched) |
+| **Shows** | Watch list: *Watch next* (with one-tap "mark watched"), *Haven't started*, *Coming up* (caught up, next episode listed), *Not announced yet* (caught up, not ended, nothing listed), *Finished* (series ended, everything watched) |
 | **Discover** | Search shows & people, Trending now, Coming soon / Just premiered, Streaming today, On TV tonight |
 | **Calendar** | Your shows' episodes as one timeline that opens at today (past episodes above, upcoming below, watched ones dimmed, floating *Today* button to jump back), plus a 9-day TV guide (US/UK/CA/AU TV + streaming) |
 | **Profile** | TV time watched (months/days/hours), episode and show stats, progress per show, link to *Account, sync & backup* |
