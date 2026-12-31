@@ -3,9 +3,10 @@ import { Link } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { ServiceBadges, ServiceFilterBar, useServiceFilter } from '@/components/services';
+import { DiscoverFilterBar, useDiscoverFilters, type DiscoverFilterState } from '@/components/DiscoverFilters';
+import { ServiceBadges } from '@/components/services';
 import { ShowRow } from '@/components/ShowRow';
-import { EmptyState, ErrorView, Loading, Poster, PosterCard, SectionHeader } from '@/components/ui';
+import { Button, EmptyState, ErrorView, Loading, Poster, PosterCard, SectionHeader } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { servicesOf } from '@/lib/services';
 import { getSchedule, getWebSchedule, searchPeople, searchShows, type Episode, type Show } from '@/lib/tvmaze';
@@ -72,6 +73,7 @@ async function loadDiscover() {
 export default function DiscoverScreen() {
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
+  const filters = useDiscoverFilters();
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query.trim()), 350);
@@ -98,12 +100,23 @@ export default function DiscoverScreen() {
           </Pressable>
         )}
       </View>
-      {debounced ? <SearchResults query={debounced} /> : <Browse />}
+      {debounced ? <SearchResults query={debounced} filters={filters} /> : <Browse filters={filters} />}
     </View>
   );
 }
 
-function SearchResults({ query }: { query: string }) {
+function NoMatches({ onClear }: { onClear: () => void }) {
+  return (
+    <EmptyState
+      icon="funnel-outline"
+      title="No matching shows"
+      message="Nothing here fits all of your filters."
+      action={<Button title="Clear filters" onPress={onClear} />}
+    />
+  );
+}
+
+function SearchResults({ query, filters }: { query: string; filters: DiscoverFilterState }) {
   const { data, error, loading, reload } = useAsync(
     async () => {
       const [shows, people] = await Promise.all([searchShows(query), searchPeople(query).catch(() => [])]);
@@ -111,14 +124,13 @@ function SearchResults({ query }: { query: string }) {
     },
     [query]
   );
-  const { matches, ...filterBar } = useServiceFilter(useMemo(() => (data?.shows ?? []).map(servicesOf), [data]));
 
   if (loading && !data) return <Loading />;
   if (error) return <ErrorView error={error} onRetry={reload} />;
   if (!data || (data.shows.length === 0 && data.people.length === 0))
     return <EmptyState icon="search" title="No results" message={`Nothing found for “${query}”.`} />;
 
-  const shows = data.shows.filter((s) => matches(servicesOf(s)));
+  const shows = data.shows.filter(filters.matches);
 
   return (
     <FlatList
@@ -142,73 +154,93 @@ function SearchResults({ query }: { query: string }) {
                 </Link>
               ))}
             </ScrollView>
-            {data.shows.length > 0 && <SectionHeader title="Shows" />}
-            <ServiceFilterBar {...filterBar} />
+            {data.shows.length > 0 && (
+              <>
+                <SectionHeader title="Shows" />
+                <DiscoverFilterBar state={filters} shows={data.shows} />
+              </>
+            )}
           </View>
         ) : (
           <View>
             <SectionHeader title="Shows" />
-            <ServiceFilterBar {...filterBar} />
+            <DiscoverFilterBar state={filters} shows={data.shows} />
           </View>
         )
       }
+      ListEmptyComponent={data.shows.length > 0 ? <NoMatches onClear={filters.clear} /> : undefined}
       renderItem={({ item }) => <ShowRow show={item} />}
     />
   );
 }
 
-function Browse() {
+function Browse({ filters }: { filters: DiscoverFilterState }) {
   const { data, error, loading, reload } = useAsync(loadDiscover, []);
-  const { matches, ...filterBar } = useServiceFilter(
-    useMemo(() => {
-      if (!data) return [];
-      const episodes = [...data.comingSoon, ...data.justPremiered, ...data.streaming, ...data.tonight];
-      return uniqueBy([...data.trending, ...episodes.map((e) => e.show!)], (s) => s.id).map(servicesOf);
-    }, [data])
-  );
+  const { matches } = filters;
+  const shows = useMemo(() => {
+    if (!data) return [];
+    const episodes = [...data.comingSoon, ...data.justPremiered, ...data.streaming, ...data.tonight];
+    return uniqueBy([...data.trending, ...episodes.map((e) => e.show!)], (s) => s.id);
+  }, [data]);
 
   if (loading && !data) return <Loading label="Loading what's on…" />;
   if (error || !data) return <ErrorView error={error ?? new Error('No data')} onRetry={reload} />;
 
-  const onService = (e: Episode) => matches(servicesOf(e.show));
-  const tonight = data.tonight.filter(onService);
+  const fits = (e: Episode) => matches(e.show);
+  const trending = data.trending.filter(matches).slice(0, 20);
+  const comingSoon = data.comingSoon.filter(fits);
+  const justPremiered = data.justPremiered.filter(fits);
+  const streaming = data.streaming.filter(fits);
+  const tonight = data.tonight.filter(fits);
+  const nothing = [trending, comingSoon, justPremiered, streaming, tonight].every((list) => list.length === 0);
+  // While filtering, sections without a match are left out instead of each saying they're empty.
+  const visible = (list: unknown[]) => list.length > 0 || !filters.active;
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
-      <ServiceFilterBar {...filterBar} />
-      <Rail title="Trending now" empty="Nothing trending on the selected services.">
-        {data.trending.filter((s) => matches(servicesOf(s))).slice(0, 20).map((s) => (
-          <PosterCard key={s.id} id={s.id} name={s.name} image={s.image} footer={<ServiceBadges services={servicesOf(s)} />} />
-        ))}
-      </Rail>
+      <DiscoverFilterBar state={filters} shows={shows} />
+      {nothing && filters.active && <NoMatches onClear={filters.clear} />}
+      {visible(trending) && (
+        <Rail title="Trending now" empty="Nothing trending right now.">
+          {trending.map((s) => (
+            <PosterCard key={s.id} id={s.id} name={s.name} image={s.image} footer={<ServiceBadges services={servicesOf(s)} />} />
+          ))}
+        </Rail>
+      )}
 
-      <Rail title="Coming soon" empty="No premieres scheduled in the next few days.">
-        {data.comingSoon.filter(onService).map((e) => (
-          <PremiereCard key={e.id} episode={e} />
-        ))}
-      </Rail>
+      {visible(comingSoon) && (
+        <Rail title="Coming soon" empty="No premieres scheduled in the next few days.">
+          {comingSoon.map((e) => (
+            <PremiereCard key={e.id} episode={e} />
+          ))}
+        </Rail>
+      )}
 
-      <Rail title="Just premiered" empty="No recent premieres.">
-        {data.justPremiered.filter(onService).map((e) => (
-          <PremiereCard key={e.id} episode={e} />
-        ))}
-      </Rail>
+      {visible(justPremiered) && (
+        <Rail title="Just premiered" empty="No recent premieres.">
+          {justPremiered.map((e) => (
+            <PremiereCard key={e.id} episode={e} />
+          ))}
+        </Rail>
+      )}
 
-      <Rail title="Streaming today" empty="Nothing new on streaming today.">
-        {data.streaming.filter(onService).map((e) => (
-          <PosterCard
-            key={e.id}
-            id={e.show!.id}
-            name={e.show!.name}
-            image={e.show!.image}
-            subtitle={`S${e.season}E${e.number}`}
-            footer={<ServiceBadges services={servicesOf(e.show)} />}
-          />
-        ))}
-      </Rail>
+      {visible(streaming) && (
+        <Rail title="Streaming today" empty="Nothing new on streaming today.">
+          {streaming.map((e) => (
+            <PosterCard
+              key={e.id}
+              id={e.show!.id}
+              name={e.show!.name}
+              image={e.show!.image}
+              subtitle={`S${e.season}E${e.number}`}
+              footer={<ServiceBadges services={servicesOf(e.show)} />}
+            />
+          ))}
+        </Rail>
+      )}
 
-      <SectionHeader title="On TV tonight" />
-      {tonight.length === 0 && <Text style={[styles.muted, { paddingHorizontal: 16 }]}>Nothing scheduled.</Text>}
+      {visible(tonight) && <SectionHeader title="On TV tonight" />}
+      {tonight.length === 0 && !filters.active && <Text style={[styles.muted, { paddingHorizontal: 16 }]}>Nothing scheduled.</Text>}
       {tonight.slice(0, 25).map((e) => (
         <ShowRow
           key={e.id}

@@ -13,7 +13,7 @@ import { useTracker } from '@/store/tracker';
 export default function ShowsScreen() {
   const { stats, ready } = useTracker();
   const { progress, loading, refreshing, error, reload } = useMyShows();
-  const { matches, ...filterBar } = useServiceFilter(useMemo(() => progress.map((p) => p.services), [progress]));
+  const { matches, ...filterBar } = useServiceFilter();
 
   const groups = useMemo(() => {
     const watchNext: ShowProgress[] = [];
