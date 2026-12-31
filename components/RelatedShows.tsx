@@ -21,6 +21,8 @@ export function RelatedShows({ show }: { show: Show }) {
             key={s.id}
             id={s.id}
             name={s.name}
+            // Spin-offs differ at the end of the title, so don't cut it short.
+            titleLines={3}
             image={s.image}
             subtitle={yearRange(s)}
             footer={<ServiceBadges services={servicesOf(s)} />}
