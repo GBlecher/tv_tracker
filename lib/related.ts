@@ -33,12 +33,14 @@ const FAMILIES: string[][] = [
     'Arrow|2012', 'The Flash|2014', 'Constantine|2014', 'Supergirl|2015', "DC's Legends of Tomorrow|2016", 'Batwoman|2019',
     'Superman & Lois|2021',
   ],
+  // The Madison is left out on purpose: TVmaze lists it here, but it no longer shares a story with Yellowstone.
+  ['Yellowstone|2018', '1883|2021', '1923|2022', 'Marshals|2026', 'Dutton Ranch|2026'],
+  ['S.W.A.T.|1975', 'S.W.A.T.|2017', 'S.W.A.T. Exiles|2026', 'The Rookies|1972'],
   // Well-known spin-offs
   [
     'JAG|1995', 'NCIS|2003', 'NCIS: Los Angeles|2009', 'NCIS: New Orleans|2014', "NCIS: Hawai'i|2021", 'NCIS: Sydney|2023',
     'NCIS: Origins|2024', 'NCIS: Tony & Ziva|2025',
   ],
-  ['Yellowstone|2018', '1883|2021', '1923|2022', 'Marshals|2026'],
   ['The Vampire Diaries|2009', 'The Originals|2013', 'Legacies|2018'],
   ['The Boys|2019', 'Gen V|2023'],
   ['Buffy the Vampire Slayer|1997', 'Angel|1999'],
