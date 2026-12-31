@@ -1,18 +1,20 @@
-import { createContext, ReactNode, useCallback, useContext, useMemo, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text } from 'react-native';
 
+import { FinishedToast } from '@/components/Finished';
 import { Button } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
-import { getEpisodes, type Episode } from '@/lib/tvmaze';
-import { epCode, hasAired } from '@/lib/utils';
+import { getEpisodes, getShowWithEpisodes, type Episode } from '@/lib/tvmaze';
+import { epCode, hasAired, isFinished } from '@/lib/utils';
 import { useTracker, type ShowLike } from '@/store/tracker';
 
 type Ep = Pick<Episode, 'id' | 'runtime' | 'season' | 'number' | 'airdate' | 'airstamp'>;
 /** `target` is a single episode or a batch (e.g. a whole season). */
 type Action = (show: ShowLike, target: Ep | Ep[], allEpisodes?: Ep[]) => Promise<void>;
+type MarkNow = (show: ShowLike, episodes: Pick<Episode, 'id' | 'runtime'>[]) => void;
 type Pending = { mode: 'mark' | 'unmark'; show: ShowLike; episodes: Ep[]; others: Ep[] };
 
-const WatchPromptContext = createContext<{ mark: Action; unmark: Action } | null>(null);
+const WatchPromptContext = createContext<{ mark: Action; unmark: Action; markNow: MarkNow } | null>(null);
 
 const isBefore = (a: Ep, b: Ep) => a.season < b.season || (a.season === b.season && (a.number ?? 0) < (b.number ?? 0));
 const earliest = (eps: Ep[]) => eps.reduce((a, b) => (isBefore(b, a) ? b : a));
@@ -21,6 +23,28 @@ const latest = (eps: Ep[]) => eps.reduce((a, b) => (isBefore(a, b) ? b : a));
 export function WatchPromptProvider({ children }: { children: ReactNode }) {
   const { isWatched, setWatched } = useTracker();
   const [pending, setPending] = useState<Pending | null>(null);
+
+  const [finished, setFinished] = useState<{ name: string; key: number } | null>(null);
+  const isWatchedRef = useRef(isWatched);
+  isWatchedRef.current = isWatched;
+
+  /** Marks without asking, then celebrates if that was the last episode of an ended show. */
+  const markNow = useCallback<MarkNow>(
+    (show, episodes) => {
+      const isNew = episodes.some((e) => !isWatchedRef.current(e.id));
+      setWatched(show, episodes, true);
+      if (!isNew) return;
+      const ids = new Set(episodes.map((e) => e.id));
+      getShowWithEpisodes(show.id)
+        .then((live) => {
+          if (isFinished(live.show.status, live.episodes, (id) => ids.has(id) || isWatchedRef.current(id)))
+            setFinished({ name: show.name, key: Date.now() });
+        })
+        .catch(() => {});
+    },
+    [setWatched]
+  );
+  const hideFinished = useCallback(() => setFinished(null), []);
 
   const run = useCallback(
     async (mode: Pending['mode'], show: ShowLike, target: Ep | Ep[], allEpisodes?: Ep[]) => {
@@ -34,20 +58,28 @@ export function WatchPromptProvider({ children }: { children: ReactNode }) {
             all.filter((e) => !ids.has(e.id) && isBefore(e, earliest(episodes)) && hasAired(e) && !isWatched(e.id))
           : // Later episodes that are still marked watched.
             all.filter((e) => !ids.has(e.id) && isBefore(latest(episodes), e) && isWatched(e.id));
-      if (others.length === 0) setWatched(show, episodes, mode === 'mark');
-      else setPending({ mode, show, episodes, others });
+      if (others.length === 0) {
+        if (mode === 'mark') markNow(show, episodes);
+        else setWatched(show, episodes, false);
+      } else setPending({ mode, show, episodes, others });
     },
-    [isWatched, setWatched]
+    [isWatched, setWatched, markNow]
   );
 
   const value = useMemo(
     () => ({
       mark: (show: ShowLike, target: Ep | Ep[], all?: Ep[]) => run('mark', show, target, all),
       unmark: (show: ShowLike, target: Ep | Ep[], all?: Ep[]) => run('unmark', show, target, all),
+      markNow,
     }),
-    [run]
+    [run, markNow]
   );
 
+  const apply = (episodes: Ep[]) => {
+    if (!pending) return;
+    if (mark) markNow(pending.show, episodes);
+    else setWatched(pending.show, episodes, false);
+  };
   const close = () => setPending(null);
   const mark = pending?.mode === 'mark';
   const n = pending?.others.length ?? 0;
@@ -70,6 +102,7 @@ export function WatchPromptProvider({ children }: { children: ReactNode }) {
   return (
     <WatchPromptContext.Provider value={value}>
       {children}
+      {finished && <FinishedToast key={finished.key} name={finished.name} onHide={hideFinished} />}
       <Modal visible={!!pending} transparent animationType="fade" onRequestClose={close}>
         <Pressable style={styles.backdrop} onPress={close}>
           <Pressable style={styles.card} onPress={() => {}}>
@@ -83,7 +116,7 @@ export function WatchPromptProvider({ children }: { children: ReactNode }) {
               title={allTitle}
               icon={mark ? 'checkmark-done' : 'close-circle-outline'}
               onPress={() => {
-                if (pending) setWatched(pending.show, [...pending.others, ...pending.episodes], mark);
+                if (pending) apply([...pending.others, ...pending.episodes]);
                 close();
               }}
             />
@@ -92,7 +125,7 @@ export function WatchPromptProvider({ children }: { children: ReactNode }) {
               icon={mark ? 'checkmark' : 'close'}
               variant="secondary"
               onPress={() => {
-                if (pending) setWatched(pending.show, pending.episodes, mark);
+                if (pending) apply(pending.episodes);
                 close();
               }}
             />
@@ -114,6 +147,9 @@ function useWatchPrompt() {
 
 /** Marks episodes watched, asking first if earlier aired episodes are still unwatched. */
 export const useMarkWatched = () => useWatchPrompt().mark;
+
+/** Marks episodes watched without asking about earlier ones. */
+export const useMarkNow = () => useWatchPrompt().markNow;
 
 /** Unmarks episodes, asking first if later episodes are still marked watched. */
 export const useUnmarkWatched = () => useWatchPrompt().unmark;
