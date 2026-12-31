@@ -10,8 +10,23 @@ import { colors, radius } from '@/constants/theme';
 import { getCrossovers, watchFirst } from '@/lib/crossovers';
 import { useAsync } from '@/lib/useAsync';
 import { useMyShows, type ShowProgress } from '@/lib/useMyShows';
-import { epCode, formatDate } from '@/lib/utils';
+import { epCode, epDate, formatDate, localDayKey } from '@/lib/utils';
 import { useTracker } from '@/store/tracker';
+
+/** Days an episode can be out, with nothing watched, before a show counts as not watched in a while. */
+const STALE_DAYS = 30;
+/** The same goes after this many releases since the last watch. Episodes out on one day are one release. */
+const STALE_RELEASES = 5;
+
+/** Only shows with something to watch can be stale; waiting for new episodes never counts. */
+function isStale(p: ShowProgress) {
+  if (!p.next) return false;
+  const waitingSince = Math.max(p.lastWatchedAt, epDate(p.next)?.getTime() ?? 0);
+  if (Date.now() - waitingSince >= STALE_DAYS * 24 * 60 * 60 * 1000) return true;
+  // Episodes that were already out at the last watch don't count, so catching up on an old show is fine.
+  const missed = p.aired.slice(p.aired.indexOf(p.next)).filter((e) => (epDate(e)?.getTime() ?? 0) > p.lastWatchedAt);
+  return new Set(missed.map((e) => localDayKey(e))).size >= STALE_RELEASES;
+}
 
 export default function ShowsScreen() {
   const { stats, ready } = useTracker();
@@ -20,26 +35,29 @@ export default function ShowsScreen() {
 
   const groups = useMemo(() => {
     const watchNext: ShowProgress[] = [];
+    const stale: ShowProgress[] = [];
     const notStarted: ShowProgress[] = [];
     const comingUp: ShowProgress[] = [];
     const notAnnounced: ShowProgress[] = [];
     const finished: ShowProgress[] = [];
     for (const p of progress) {
-      if (p.next && p.watchedCount > 0) watchNext.push(p);
+      if (p.next && p.watchedCount > 0) (isStale(p) ? stale : watchNext).push(p);
       else if (p.next) notStarted.push(p);
       else if (p.finished) finished.push(p);
       else if (p.upcoming) comingUp.push(p);
       else notAnnounced.push(p);
     }
     watchNext.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
+    stale.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
     notStarted.sort((a, b) => b.show.addedAt - a.show.addedAt);
     comingUp.sort((a, b) => (a.upcoming?.airstamp ?? '9').localeCompare(b.upcoming?.airstamp ?? '9'));
     notAnnounced.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
     finished.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
-    return { watchNext, notStarted, comingUp, notAnnounced, finished };
+    return { watchNext, stale, notStarted, comingUp, notAnnounced, finished };
   }, [progress]);
 
   const watchNext = groups.watchNext.filter((p) => matches(p.services));
+  const stale = groups.stale.filter((p) => matches(p.services));
   const notStarted = groups.notStarted.filter((p) => matches(p.services));
   // Everything the user is caught up on, by whether more is coming.
   const caughtUp = [
@@ -72,7 +90,7 @@ export default function ShowsScreen() {
       contentContainerStyle={{ paddingBottom: 32 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} tintColor={colors.accent} />}>
       <ServiceFilterBar {...filterBar} />
-      {watchNext.length + notStarted.length + caughtUp.length === 0 && (
+      {watchNext.length + stale.length + notStarted.length + caughtUp.length === 0 && (
         <EmptyState icon="funnel-outline" title="No matching shows" message="None of your shows are on the selected services." />
       )}
       {watchNext.length > 0 && (
@@ -84,9 +102,18 @@ export default function ShowsScreen() {
         </>
       )}
 
+      {stale.length > 0 && (
+        <>
+          <SectionHeader title="Not watched in a while" />
+          {stale.map((p) => (
+            <WatchNextCard key={p.show.id} progress={p} />
+          ))}
+        </>
+      )}
+
       {notStarted.length > 0 && (
         <>
-          <SectionHeader title="Haven't started" />
+          <SectionHeader title="Not started yet" />
           {notStarted.map((p) => (
             <WatchNextCard key={p.show.id} progress={p} />
           ))}
