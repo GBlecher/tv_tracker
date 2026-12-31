@@ -31,11 +31,32 @@ export default function AccountScreen() {
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
       <SectionHeader title="Account & sync" />
       <SyncSection />
+      {Platform.OS === 'web' && <RefreshSection />}
       <SectionHeader title="Episode notifications" />
       <NotificationsSection />
       <SectionHeader title="Backup & restore" />
       <BackupSection />
     </ScrollView>
+  );
+}
+
+/** The Home Screen app has no browser reload button of its own. */
+function RefreshSection() {
+  const [refreshing, setRefreshing] = useState(false);
+  return (
+    <View style={[styles.card, { marginTop: 12 }]}>
+      <Text style={styles.muted}>Reload the app to get the latest version and the newest episode info. Your shows are kept.</Text>
+      <Button
+        title={refreshing ? 'Refreshing…' : 'Refresh app'}
+        icon="refresh"
+        variant="secondary"
+        disabled={refreshing}
+        onPress={() => {
+          setRefreshing(true);
+          window.location.reload();
+        }}
+      />
+    </View>
   );
 }
 
