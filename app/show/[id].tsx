@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Link, Stack, useLocalSearchParams } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { FinishedBanner } from '@/components/Finished';
@@ -144,12 +144,6 @@ function Seasons({ show, episodes }: { show: Show; episodes: Episode[] }) {
   }, [episodes]);
 
   const [open, setOpen] = useState<number | null>(null);
-  useEffect(() => {
-    // Open the first season with something left to watch, otherwise the latest season.
-    const firstUnwatched = seasons.find(([, eps]) => eps.some((e) => hasAired(e) && !isWatched(e.id)));
-    setOpen(firstUnwatched?.[0] ?? seasons[seasons.length - 1]?.[0] ?? null);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [seasons]);
 
   if (seasons.length === 0) return <Text style={[styles.meta, { padding: 16 }]}>No episodes announced yet.</Text>;
 
