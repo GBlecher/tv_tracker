@@ -35,7 +35,9 @@ const FAMILIES: string[][] = [
   ],
   // The Madison is left out on purpose: TVmaze lists it here, but it no longer shares a story with Yellowstone.
   ['Yellowstone|2018', '1883|2021', '1923|2022', 'Marshals|2026', 'Dutton Ranch|2026'],
-  ['S.W.A.T.|1975', 'S.W.A.T.|2017', 'S.W.A.T. Exiles|2026', 'The Rookies|1972'],
+  // The 2017 show is a remake with its own story, so the 1970s shows are a separate family.
+  ['S.W.A.T.|2017', 'S.W.A.T. Exiles|2026'],
+  ['The Rookies|1972', 'S.W.A.T.|1975'],
   // Well-known spin-offs
   [
     'JAG|1995', 'NCIS|2003', 'NCIS: Los Angeles|2009', 'NCIS: New Orleans|2014', "NCIS: Hawai'i|2021", 'NCIS: Sydney|2023',
