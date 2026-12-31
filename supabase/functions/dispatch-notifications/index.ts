@@ -1,180 +1,265 @@
-import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+// Sends at most one notification at 10:00 and one at 20:00 in each device's own time zone, covering
+// the episodes that came out since the previous one. Called every 15 minutes by supabase/notifications.sql.
+import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const table = 'notification_devices';
-const dailyLimit = 3;
-const episodeCache = new Map<number, Promise<TvMazeEpisode[]>>();
+const DEVICES = 'notification_devices';
+const SETTINGS = 'notification_settings';
+const DIGEST_HOURS = [10, 20];
+/** After a longer outage, wait for the next digest rather than notify at an odd hour. */
+const MAX_LATE = 90 * 60 * 1000;
+const DAY = 24 * 60 * 60 * 1000;
 
 interface TvMazeEpisode {
   id: number;
-  name: string;
-  season: number;
   number: number | null;
   airdate: string;
   airstamp: string | null;
 }
-
-interface FollowedShow {
-  id: number;
-  name: string;
-  addedAt: number;
+interface WebPushSubscription {
+  endpoint: string;
+  keys: { p256dh: string; auth: string };
 }
-
-interface PendingEpisode {
-  episodeId: number;
-  showId: number;
-  showName: string;
-  episodeName: string;
-  season: number;
-  number: number;
-  airstamp: string;
-}
-
 interface DeviceRow {
   device_id: string;
   expo_push_token: string | null;
-  platform: 'ios' | 'android';
+  web_push: WebPushSubscription | null;
+  platform: 'ios' | 'android' | 'web';
   time_zone: string;
-  followed_shows: FollowedShow[];
+  followed_shows: { id: number; name: string; addedAt: number }[];
   watched_episode_ids: number[];
-  pending_episodes: PendingEpisode[];
-  last_notified_episode_ids: number[];
-  last_scanned_at: string;
-  app_active: boolean;
-  app_state_updated_at: string;
-  daily_date: string | null;
-  daily_count: number;
+  last_digest_at: string;
 }
+interface Settings {
+  cron_secret: string;
+  vapid_public: string | null;
+  vapid_private: JsonWebKey | null;
+}
+interface Message {
+  title: string;
+  body: string;
+  path: string;
+}
+/** The phone or browser no longer accepts notifications (app removed, permission withdrawn). */
+class GoneError extends Error {}
 
-function localDate(timeZone: string, date = new Date()) {
-  const parts = new Intl.DateTimeFormat('en', {
+// ---- When ----
+
+/** UTC time of a wall-clock hour in a time zone. */
+function zonedTime(timeZone: string, day: Date, hour: number) {
+  const wanted = Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour);
+  const format = new Intl.DateTimeFormat('en-US', {
     timeZone,
+    hourCycle: 'h23',
     year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(date);
-  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
-  return `${values.year}-${values.month}-${values.day}`;
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+  });
+  let guess = wanted;
+  // Twice, because the first correction can cross a daylight saving change.
+  for (let i = 0; i < 2; i++) {
+    const p = Object.fromEntries(format.formatToParts(guess).map((x) => [x.type, Number(x.value)]));
+    guess += wanted - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute);
+  }
+  return guess;
 }
 
-function episodeTime(episode: TvMazeEpisode) {
-  if (episode.airstamp) return new Date(episode.airstamp).getTime();
-  return episode.airdate ? new Date(`${episode.airdate}T23:59:59Z`).getTime() : Number.NaN;
+/** The latest 10:00 or 20:00 that has passed in the time zone. */
+export function latestDigestTime(timeZone: string, now: number) {
+  const times = [-1, 0, 1].flatMap((offset) =>
+    DIGEST_HOURS.map((hour) => zonedTime(timeZone, new Date(now + offset * DAY), hour))
+  );
+  return Math.max(...times.filter((t) => t <= now));
 }
+
+// ---- What ----
+
+const episodeCache = new Map<number, Promise<TvMazeEpisode[]>>();
 
 function fetchEpisodes(showId: number): Promise<TvMazeEpisode[]> {
-  const hit = episodeCache.get(showId);
-  if (hit) return hit;
-  const promise = fetch(`https://api.tvmaze.com/shows/${showId}/episodes`)
-    .then(async (response) => {
-      if (!response.ok) throw new Error(`TVmaze returned ${response.status} for show ${showId}.`);
-      return (await response.json()) as TvMazeEpisode[];
-    })
-    .then((episodes) => episodes.filter((episode) => episode.number !== null));
-  const cached = promise.catch((error) => {
-    episodeCache.delete(showId);
-    throw error;
-  });
-  episodeCache.set(showId, cached);
-  return cached;
-}
-
-async function loadShowEpisodes(showIds: number[]) {
-  const result = new Map<number, TvMazeEpisode[]>();
-  const queue = [...new Set(showIds)];
-  for (let i = 0; i < queue.length; i += 4) {
-    const batch = queue.slice(i, i + 4);
-    const responses = await Promise.all(batch.map((id) => fetchEpisodes(id)));
-    batch.forEach((id, index) => result.set(id, responses[index]));
+  let hit = episodeCache.get(showId);
+  if (!hit) {
+    hit = (async () => {
+      for (let attempt = 0; ; attempt++) {
+        const response = await fetch(`https://api.tvmaze.com/shows/${showId}/episodes`);
+        if (response.ok) return ((await response.json()) as TvMazeEpisode[]).filter((e) => e.number !== null);
+        await response.body?.cancel();
+        if (response.status === 404) return []; // Removed from TVmaze.
+        if (response.status !== 429 || attempt >= 4) throw new Error(`TVmaze returned ${response.status} for show ${showId}`);
+        await new Promise((resolve) => setTimeout(resolve, 2000 * (attempt + 1)));
+      }
+    })();
+    episodeCache.set(showId, hit);
   }
-  return result;
+  return hit;
 }
 
-function notificationContent(row: DeviceRow, pending: PendingEpisode[], episodesByShow: Map<number, TvMazeEpisode[]>, now: number) {
-  const showIds = [...new Set(pending.map((episode) => episode.showId))];
-  const watched = new Set(row.watched_episode_ids);
-  const unwatchedShowCount = row.followed_shows.filter((show) =>
-    (episodesByShow.get(show.id) ?? []).some((episode) => {
-      const airedAt = episodeTime(episode);
-      return Number.isFinite(airedAt) && airedAt <= now && !watched.has(episode.id);
-    })
-  ).length;
-  let title: string;
-  let body: string;
-  let path: string;
-  let categoryId: string;
+const airedAt = (e: TvMazeEpisode) => Date.parse(e.airstamp ?? (e.airdate ? `${e.airdate}T12:00:00Z` : ''));
 
-  if (showIds.length > 1 || unwatchedShowCount > 1) {
-    title = 'Time to catch up';
-    body = 'You have some episodes to catch up on.';
-    path = '/(tabs)';
-    categoryId = 'tvtracker-shows';
-  } else {
-    const showId = showIds[0];
-    const showName = pending[0].showName;
-    const outstanding = (episodesByShow.get(showId) ?? []).filter((episode) => {
-      const airedAt = episodeTime(episode);
-      return Number.isFinite(airedAt) && airedAt <= now && !watched.has(episode.id);
+/** Unwatched episodes of followed shows that came out in (from, to]. */
+async function newEpisodes(device: DeviceRow, from: number, to: number) {
+  const watched = new Set(device.watched_episode_ids ?? []);
+  const shows = Array.isArray(device.followed_shows) ? device.followed_shows : [];
+  const found: { episodeId: number; showName: string }[] = [];
+  for (let i = 0; i < shows.length; i += 4) {
+    const batch = shows.slice(i, i + 4);
+    const lists = await Promise.all(batch.map((show) => fetchEpisodes(show.id)));
+    batch.forEach((show, n) => {
+      for (const episode of lists[n]) {
+        const at = airedAt(episode);
+        if (at > from && at <= to && at > (show.addedAt || 0) && !watched.has(episode.id))
+          found.push({ episodeId: episode.id, showName: show.name });
+      }
     });
-
-    if (pending.length === 1) {
-      title = 'New episode';
-      body = `A new episode of ${showName} is out. Catch up now.`;
-      path = outstanding.length === 1 ? `/episode/${pending[0].episodeId}` : `/show/${showId}`;
-    } else {
-      title = 'New episodes';
-      body = `Some new episodes of ${showName} are out. Catch up now.`;
-      path = `/show/${showId}`;
-    }
-    categoryId = path.startsWith('/episode/') ? 'tvtracker-episode' : 'tvtracker-show';
   }
-
-  return {
-    title,
-    body,
-    sound: 'default',
-    priority: 'high',
-    channelId: 'episodes',
-    categoryId,
-    collapseId: `tvtracker-${row.device_id}`,
-    tag: `tvtracker-${row.device_id}`,
-    threadId: `tvtracker-${row.device_id}`,
-    data: { kind: 'tv-tracker-catchup', path },
-  };
+  return found;
 }
 
-async function sendPush(token: string, content: ReturnType<typeof notificationContent>) {
+export function digestMessage(episodes: { episodeId: number; showName: string }[]): Message | null {
+  if (episodes.length === 0) return null;
+  if (episodes.length === 1)
+    return {
+      title: 'New episode',
+      body: `A new episode of ${episodes[0].showName} is out.`,
+      path: `/episode/${episodes[0].episodeId}`,
+    };
+  return { title: 'New episodes', body: 'You have new episodes out.', path: '/' };
+}
+
+// ---- Web Push (RFC 8291 encryption, RFC 8292 VAPID) ----
+
+const text = new TextEncoder();
+const concat = (...parts: Uint8Array[]) => {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.length;
+  }
+  return out;
+};
+const toBase64Url = (bytes: Uint8Array) =>
+  btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const fromBase64Url = (s: string) =>
+  Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
+
+async function hmac(key: Uint8Array, data: Uint8Array) {
+  const k = await crypto.subtle.importKey('raw', key as BufferSource, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', k, data as BufferSource));
+}
+
+async function encrypt(subscription: WebPushSubscription, payload: string) {
+  const curve = { name: 'ECDH', namedCurve: 'P-256' };
+  const theirPublic = fromBase64Url(subscription.keys.p256dh);
+  const ours = (await crypto.subtle.generateKey(curve, true, ['deriveBits'])) as CryptoKeyPair;
+  const ourPublic = new Uint8Array(await crypto.subtle.exportKey('raw', ours.publicKey));
+  const theirKey = await crypto.subtle.importKey('raw', theirPublic as BufferSource, curve, false, []);
+  const shared = new Uint8Array(await crypto.subtle.deriveBits({ name: 'ECDH', public: theirKey }, ours.privateKey, 256));
+  const one = new Uint8Array([1]);
+
+  const keyMaterial = await hmac(
+    await hmac(fromBase64Url(subscription.keys.auth), shared),
+    concat(text.encode('WebPush: info\0'), theirPublic, ourPublic, one)
+  );
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const prk = await hmac(salt, keyMaterial);
+  const key = (await hmac(prk, concat(text.encode('Content-Encoding: aes128gcm\0'), one))).slice(0, 16);
+  const nonce = (await hmac(prk, concat(text.encode('Content-Encoding: nonce\0'), one))).slice(0, 12);
+
+  const aes = await crypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt']);
+  const plain = concat(text.encode(payload), new Uint8Array([2])); // 2 marks the last record.
+  const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce }, aes, plain as BufferSource));
+  return concat(salt, new Uint8Array([0, 0, 16, 0, ourPublic.length]), ourPublic, sealed);
+}
+
+async function vapidHeader(endpoint: string, settings: Settings) {
+  const key = await crypto.subtle.importKey(
+    'jwk',
+    settings.vapid_private!,
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    false,
+    ['sign']
+  );
+  const part = (value: unknown) => toBase64Url(text.encode(JSON.stringify(value)));
+  const unsigned = `${part({ typ: 'JWT', alg: 'ES256' })}.${part({
+    aud: new URL(endpoint).origin,
+    exp: Math.floor(Date.now() / 1000) + 12 * 60 * 60,
+    sub: Deno.env.get('SUPABASE_URL'),
+  })}`;
+  const signature = await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, text.encode(unsigned));
+  return `vapid t=${unsigned}.${toBase64Url(new Uint8Array(signature))}, k=${settings.vapid_public}`;
+}
+
+async function sendWebPush(subscription: WebPushSubscription, message: Message, settings: Settings) {
+  if (!settings.vapid_public || !settings.vapid_private) throw new Error('Web push keys are missing');
+  const response = await fetch(subscription.endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: await vapidHeader(subscription.endpoint, settings),
+      'Content-Encoding': 'aes128gcm',
+      'Content-Type': 'application/octet-stream',
+      TTL: String(10 * 60 * 60), // Until the next digest.
+      Urgency: 'normal',
+    },
+    body: (await encrypt(subscription, JSON.stringify(message))) as BodyInit,
+  });
+  const detail = await response.text();
+  if (response.status === 404 || response.status === 410) throw new GoneError('Subscription expired');
+  if (!response.ok) throw new Error(`Push service returned ${response.status}: ${detail.slice(0, 200)}`);
+}
+
+async function sendExpoPush(token: string, message: Message) {
   const response = await fetch('https://exp.host/--/api/v2/push/send', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    body: JSON.stringify({ to: token, ...content }),
+    body: JSON.stringify({
+      to: token,
+      title: message.title,
+      body: message.body,
+      sound: 'default',
+      channelId: 'episodes',
+      data: { kind: 'tv-tracker-catchup', path: message.path },
+    }),
   });
-  const result = (await response.json()) as {
-    data?: { status?: string; message?: string; details?: { error?: string } };
-  };
-  if (!response.ok || result.data?.status === 'error') {
-    throw new Error(result.data?.message ?? result.data?.details?.error ?? `Expo Push returned ${response.status}.`);
-  }
+  const result = (await response.json()) as { data?: { status?: string; message?: string; details?: { error?: string } } };
+  if (result.data?.details?.error === 'DeviceNotRegistered') throw new GoneError('Device not registered');
+  if (!response.ok || result.data?.status === 'error')
+    throw new Error(result.data?.message ?? `Expo Push returned ${response.status}`);
 }
+
+function send(device: DeviceRow, message: Message, settings: Settings) {
+  if (device.platform === 'web' && device.web_push) return sendWebPush(device.web_push, message, settings);
+  if (device.expo_push_token) return sendExpoPush(device.expo_push_token, message);
+  throw new GoneError('No push address');
+}
+
+// ---- Run ----
 
 Deno.serve(async (request) => {
   if (request.method !== 'POST') return new Response('Method not allowed.', { status: 405 });
-  const url = Deno.env.get('SUPABASE_URL');
-  const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  if (!url || !serviceRoleKey) {
-    console.error('Notification dispatcher is missing Supabase environment variables.');
+  const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+    auth: { persistSession: false },
+  });
+  const { data: settings, error: settingsError } = await admin
+    .from(SETTINGS)
+    .select('cron_secret, vapid_public, vapid_private')
+    .maybeSingle<Settings>();
+  if (settingsError || !settings) {
+    console.error('Could not load notification settings:', settingsError?.message);
     return new Response('Notification service is not configured.', { status: 500 });
   }
+  if (request.headers.get('x-cron-secret') !== settings.cron_secret) return new Response('Not allowed.', { status: 401 });
 
-  const admin = createClient(url, serviceRoleKey, { auth: { persistSession: false } });
+  const { testDeviceId } = (await request.json().catch(() => ({}))) as { testDeviceId?: string };
   const devices: DeviceRow[] = [];
   for (let from = 0; ; from += 500) {
-    const { data, error } = await admin
-      .from(table)
-      .select(
-        'device_id, expo_push_token, platform, time_zone, followed_shows, watched_episode_ids, pending_episodes, last_notified_episode_ids, last_scanned_at, app_active, app_state_updated_at, daily_date, daily_count'
-      )
-      .eq('enabled', true)
-      .range(from, from + 499);
+    let query = admin
+      .from(DEVICES)
+      .select('device_id, expo_push_token, web_push, platform, time_zone, followed_shows, watched_episode_ids, last_digest_at')
+      .eq('enabled', true);
+    if (testDeviceId) query = query.eq('device_id', testDeviceId);
+    const { data, error } = await query.order('device_id').range(from, from + 499);
     if (error) {
       console.error('Could not load notification devices:', error.message);
       return new Response('Could not load notification devices.', { status: 500 });
@@ -183,123 +268,45 @@ Deno.serve(async (request) => {
     if (data.length < 500) break;
   }
 
-  const showIds = devices.flatMap((device) =>
-    Array.isArray(device.followed_shows) ? device.followed_shows.map((show) => show.id) : []
-  );
-  let episodesByShow: Map<number, TvMazeEpisode[]>;
-  try {
-    episodesByShow = await loadShowEpisodes(showIds);
-  } catch (error) {
-    console.error('Could not load episode schedules:', error);
-    return new Response('Could not load episode schedules.', { status: 502 });
-  }
-
   const now = Date.now();
-  const nowIso = new Date(now).toISOString();
   const errors: string[] = [];
+  let sent = 0;
+  const setDevice = (id: string, change: Record<string, unknown>) =>
+    admin.from(DEVICES).update({ ...change, updated_at: new Date(now).toISOString() }).eq('device_id', id);
 
   for (const device of devices) {
-    if (!device.expo_push_token) continue;
-    const shows = Array.isArray(device.followed_shows) ? device.followed_shows : [];
-    const followedIds = new Set(shows.map((show) => show.id));
-    const watched = new Set(device.watched_episode_ids ?? []);
-    const pending = Array.isArray(device.pending_episodes)
-      ? device.pending_episodes.filter((episode) => followedIds.has(episode.showId) && !watched.has(episode.episodeId))
-      : [];
-    const pendingIds = new Set(pending.map((episode) => episode.episodeId));
-    const lastNotifiedIds = new Set(device.last_notified_episode_ids ?? []);
-    for (const id of lastNotifiedIds) {
-      if (!pendingIds.has(id)) lastNotifiedIds.delete(id);
-    }
-    const previousScan = new Date(device.last_scanned_at).getTime();
-
-    for (const show of shows) {
-      const followedAt = Number.isFinite(show.addedAt) ? show.addedAt : 0;
-      for (const episode of episodesByShow.get(show.id) ?? []) {
-        const airedAt = episodeTime(episode);
-        if (
-          !Number.isFinite(airedAt) ||
-          airedAt <= previousScan ||
-          airedAt > now ||
-          airedAt <= followedAt ||
-          watched.has(episode.id) ||
-          pendingIds.has(episode.id)
-        ) {
-          continue;
-        }
-        pending.push({
-          episodeId: episode.id,
-          showId: show.id,
-          showName: show.name,
-          episodeName: episode.name,
-          season: episode.season,
-          number: episode.number!,
-          airstamp: episode.airstamp ?? episode.airdate,
-        });
-        pendingIds.add(episode.id);
+    let undo: string | null = null;
+    try {
+      if (testDeviceId) {
+        await send(device, { title: 'TV Tracker', body: 'Notifications are working.', path: '/' }, settings);
+        sent++;
+        continue;
       }
-    }
+      const due = latestDigestTime(device.time_zone, now);
+      const from = Date.parse(device.last_digest_at);
+      if (from >= due || now - due > MAX_LATE) continue;
+      const message = digestMessage(await newEpisodes(device, from, due));
 
-    const appStateUpdatedAt = new Date(device.app_state_updated_at).getTime();
-    if (device.app_active && now - appStateUpdatedAt < 8 * 60 * 1000) {
-      const { error } = await admin
-        .from(table)
-        .update({
-          pending_episodes: [],
-          last_notified_episode_ids: [],
-          last_scanned_at: nowIso,
-          updated_at: nowIso,
-        })
-        .eq('device_id', device.device_id);
-      if (error) errors.push(`${device.device_id}: ${error.message}`);
-      continue;
-    }
-
-    const { error: saveError } = await admin
-      .from(table)
-      .update({
-        pending_episodes: pending,
-        last_notified_episode_ids: [...lastNotifiedIds],
-        last_scanned_at: nowIso,
-        updated_at: nowIso,
-      })
-      .eq('device_id', device.device_id);
-    if (saveError) {
-      errors.push(`${device.device_id}: ${saveError.message}`);
-      continue;
-    }
-    if (pending.length === 0) continue;
-    if (pending.every((episode) => lastNotifiedIds.has(episode.episodeId))) continue;
-
-    let today: string;
-    try {
-      today = localDate(device.time_zone);
-    } catch {
-      today = localDate('UTC');
-    }
-    const dailyCount = device.daily_date === today ? device.daily_count : 0;
-    if (dailyCount >= dailyLimit) continue;
-
-    try {
-      const content = notificationContent(device, pending, episodesByShow, now);
-      await sendPush(device.expo_push_token, content);
-      const { error } = await admin
-        .from(table)
-        .update({
-          daily_date: today,
-          daily_count: dailyCount + 1,
-          last_notified_episode_ids: pending.map((episode) => episode.episodeId),
-          updated_at: nowIso,
-        })
-        .eq('device_id', device.device_id);
-      if (error) errors.push(`${device.device_id}: notification sent but daily cap could not be saved: ${error.message}`);
+      // Claim this digest before sending, so an overlapping run can't send it twice.
+      const { data: claimed, error } = await setDevice(device.device_id, { last_digest_at: new Date(due).toISOString() })
+        .eq('last_digest_at', device.last_digest_at)
+        .select('device_id');
+      if (error) throw new Error(error.message);
+      if (!claimed.length || !message) continue;
+      undo = device.last_digest_at;
+      await send(device, message, settings);
+      sent++;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      console.error(`Could not send episode notification to ${device.device_id}:`, message);
-      errors.push(`${device.device_id}: ${message}`);
+      if (error instanceof GoneError) {
+        await setDevice(device.device_id, { enabled: false, web_push: null, expo_push_token: null });
+      } else if (undo) {
+        await setDevice(device.device_id, { last_digest_at: undo }); // Try again in 15 minutes.
+      }
+      const reason = error instanceof Error ? error.message : String(error);
+      console.error(`Notification for ${device.device_id} failed:`, reason);
+      errors.push(reason);
     }
   }
-
   episodeCache.clear();
-  return Response.json({ devices: devices.length, errors }, { status: errors.length ? 207 : 200 });
+  return Response.json({ devices: devices.length, sent, errors }, { status: errors.length ? 207 : 200 });
 });

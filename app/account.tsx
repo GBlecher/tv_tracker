@@ -40,26 +40,38 @@ export default function AccountScreen() {
 }
 
 function NotificationsSection() {
-  const notifications = useNotifications();
-  const unavailable = notifications.status === 'unsupported';
+  const { status, enabled, busy, error, enable, disable, sendTest } = useNotifications();
+  const [tested, setTested] = useState(false);
   return (
     <View style={styles.card}>
       <Text style={styles.muted}>
-        Get one grouped catch-up alert when new episodes air. Alerts update as more episodes arrive, with a limit of
-        three notifications per day.
+        At 10 AM and 8 PM, get one notification if episodes of your shows came out since the last one. Nothing new, no
+        notification.
       </Text>
-      {notifications.error && (
-        <Text style={[styles.muted, { color: colors.danger }]}>{notifications.error}</Text>
-      )}
-      {unavailable ? (
-        <Text style={styles.muted}>Push alerts are available in the iOS and Android apps.</Text>
-      ) : (
+      {error && <Text style={[styles.muted, status !== 'unsupported' && { color: colors.danger }]}>{error}</Text>}
+      {tested && !error && <Text style={styles.muted}>Test sent. It should arrive within a minute.</Text>}
+      {status !== 'unsupported' && (
         <Button
-          title={notifications.enabled ? 'Turn off episode notifications' : 'Enable episode notifications'}
-          icon={notifications.enabled ? 'notifications-off-outline' : 'notifications-outline'}
-          variant={notifications.enabled ? 'secondary' : 'primary'}
-          onPress={notifications.enabled ? notifications.disable : notifications.enable}
-          disabled={notifications.status === 'loading'}
+          title={busy ? 'One moment…' : enabled ? 'Turn off episode notifications' : 'Turn on episode notifications'}
+          icon={enabled ? 'notifications-off-outline' : 'notifications-outline'}
+          variant={enabled ? 'secondary' : 'primary'}
+          onPress={() => {
+            setTested(false);
+            if (enabled) disable();
+            else enable();
+          }}
+          disabled={busy || status === 'loading'}
+        />
+      )}
+      {enabled && (
+        <Button
+          title="Send a test notification"
+          icon="paper-plane-outline"
+          onPress={async () => {
+            setTested(false);
+            setTested(await sendTest());
+          }}
+          disabled={busy}
         />
       )}
     </View>

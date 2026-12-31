@@ -56,15 +56,16 @@ Your followed shows and watched episodes are stored on the device. Go to **Profi
 
 New accounts must confirm their email by default. You can turn this off under **Authentication → Sign In / Providers → Email → Confirm email**.
 
-### Episode push notifications (iOS and Android)
+### Episode notifications
 
-Episode alerts are opt-in under **Profile → Account, sync & backup → Episode notifications**. They include one action button and group new releases into a catch-up alert, limited to three sends per device per local day. Opening the app clears that device's pending group. iOS can report an explicit dismissal when the OS delivers its dismissal callback; Expo does not expose a reliable Android swipe-away callback, so on Android the group may remain active until the app is opened. Android can update an active notification; iOS groups/collapses updates where the OS allows, but may show more than one item for an already-delivered alert.
+Turn them on under **Profile → Account, sync & backup → Episode notifications**. At 10 AM and 8 PM in the device's time zone you get at most one notification, covering unwatched episodes of your shows that came out since the previous one: "A new episode of X is out." for one, "You have new episodes out." for several, nothing when there are none. Opening the app doesn't cancel it.
 
-Push delivery while the app is closed needs the Supabase Edge Functions and a scheduled job; the static Render site alone cannot send pushes.
+This works in the web app. On iPhone and iPad it has to be opened from the Home Screen (Safari → Share → Add to Home Screen). Installed iOS/Android builds also need an EAS project (`npx eas-cli@latest init`) with push credentials.
 
-1. In Supabase **Authentication → Providers**, enable **Anonymous Sign-Ins**. This lets people who do not create an account receive notifications; their device subscription remains tied to that anonymous session.
-2. Run the updated [supabase/schema.sql](supabase/schema.sql) in the Supabase SQL Editor.
-3. Link this folder to the Supabase project with the Supabase CLI, then deploy `notification-device` and `dispatch-notifications`:
+Server setup, once:
+
+1. Run [supabase/notifications.sql](supabase/notifications.sql) in the Supabase SQL Editor. It creates the tables and the schedule.
+2. Deploy both functions. They check access themselves, so JWT verification stays off (already set in `supabase/config.toml`; in the dashboard turn off *Verify JWT*):
 
    ```bash
    supabase link --project-ref YOUR_PROJECT_REF
@@ -72,28 +73,9 @@ Push delivery while the app is closed needs the Supabase Edge Functions and a sc
    supabase functions deploy dispatch-notifications
    ```
 
-4. In the Expo account, initialize an EAS project for this app (`npx eas-cli@latest init`) and configure iOS/Android push credentials in EAS. The generated `extra.eas.projectId` is used to request the device's Expo Push Token. For cross-platform testing, install an EAS-built app on a physical device; Android remote push requires a development/production build rather than Expo Go. Web push is not supported by this feature.
-5. In Supabase, enable the `pg_cron`, `pg_net`, and Vault extensions. In **Database → Vault**, save two secrets named `tv_tracker_project_url` (the project URL) and `tv_tracker_service_role_key` (the service-role key). Never put the service-role key in the app or source control. Then schedule the dispatcher every 15 minutes:
+3. Turn on notifications in the app and use **Send a test notification**. The first device to register creates the push keys and tells the schedule which project to call.
 
-   ```sql
-   select cron.schedule(
-     'tv-tracker-episode-notifications',
-     '*/15 * * * *',
-     $$select net.http_post(
-       url := (select decrypted_secret from vault.decrypted_secrets where name = 'tv_tracker_project_url')
-         || '/functions/v1/dispatch-notifications',
-       headers := jsonb_build_object(
-         'Content-Type', 'application/json',
-         'Authorization', 'Bearer ' || (
-           select decrypted_secret from vault.decrypted_secrets where name = 'tv_tracker_service_role_key'
-         )
-       ),
-       body := '{}'::jsonb
-     );$$
-   );
-   ```
-
-   Run the SQL only once. To change the schedule, unschedule the existing job before adding another. Push permissions are requested only after the user opts in; the notification worker checks TVmaze schedules and sends alerts via Expo Push Service.
+People need to be signed in, unless you enable **Authentication → Sign In / Providers → Anonymous sign-ins**.
 
 ## Deploy the web app on Render
 

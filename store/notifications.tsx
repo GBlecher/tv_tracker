@@ -5,29 +5,33 @@ import * as Device from 'expo-device';
 import * as Notifications from 'expo-notifications';
 import { router, type Href } from 'expo-router';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState, Platform } from 'react-native';
+import { Platform } from 'react-native';
 
 import { supabase } from '@/lib/supabase';
+import { onWebPushOpen, subscribeWebPush, unsubscribeWebPush, webPushProblem } from '@/lib/webPush';
 import { useTracker } from '@/store/tracker';
 
 const ENABLED_KEY = 'tvtracker:notifications:enabled:v1';
 const DEVICE_ID_KEY = 'tvtracker:notifications:device-id:v1';
-const CATEGORY_IDS = ['tvtracker-episode', 'tvtracker-show', 'tvtracker-shows'] as const;
+const isWeb = Platform.OS === 'web';
 
-type DeviceAction = 'sync' | 'open' | 'background' | 'heartbeat' | 'dismiss' | 'disable';
-type NotificationStatus = 'loading' | 'disabled' | 'enabled' | 'unsupported' | 'error';
+type NotificationStatus = 'loading' | 'disabled' | 'enabled' | 'unsupported';
 
 interface NotificationValue {
   enabled: boolean;
   status: NotificationStatus;
+  busy: boolean;
+  /** What went wrong, or why notifications aren't available here. */
   error: string | null;
   enable: () => Promise<void>;
   disable: () => Promise<void>;
+  sendTest: () => Promise<boolean>;
 }
 
 const NotificationContext = createContext<NotificationValue | null>(null);
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-if (Platform.OS !== 'web') {
+if (!isWeb) {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldShowBanner: true,
@@ -38,291 +42,160 @@ if (Platform.OS !== 'web') {
   });
 }
 
+/** Opens the page a notification points to. */
+function openPath(path: unknown) {
+  if (typeof path === 'string' && (path === '/' || /^\/(episode|show)\/\d+$/.test(path))) router.navigate(path as Href);
+}
+
+async function getDeviceId() {
+  let id = await AsyncStorage.getItem(DEVICE_ID_KEY);
+  if (!id) {
+    id = Crypto.randomUUID();
+    await AsyncStorage.setItem(DEVICE_ID_KEY, id);
+  }
+  return id;
+}
+
+async function callServer(action: 'config' | 'sync' | 'test' | 'disable', extra: Record<string, unknown> = {}) {
+  if (!supabase) throw new Error('Cloud sync is not set up, and notifications need it.');
+  const { data: current } = await supabase.auth.getSession();
+  if (!current.session) {
+    // Lets people without an account use notifications, if the project allows it.
+    const { error } = await supabase.auth.signInAnonymously();
+    if (error) throw new Error('Sign in under Account & sync first, then turn on notifications.');
+  }
+  const { data, error } = await supabase.functions.invoke('notification-device', {
+    body: { action, deviceId: await getDeviceId(), ...extra },
+  });
+  if (error) {
+    // The function explains itself in the response body; without one, it couldn't be reached.
+    const context = (error as { context?: unknown }).context;
+    const detail = context instanceof Response ? await context.json().catch(() => null) : null;
+    throw new Error(detail?.error ?? 'The notification server could not be reached. It may not be set up yet.');
+  }
+  return data as { vapidPublicKey?: string };
+}
+
+/** Where this phone or browser receives notifications. */
+async function pushAddress() {
+  const config = await callServer('config');
+  if (isWeb) return { webPush: await subscribeWebPush(config.vapidPublicKey!) };
+  if (!Device.isDevice) throw new Error('Notifications need a real phone, not a simulator.');
+  const projectId = Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
+  if (!projectId) throw new Error('This build has no EAS project ID, which app notifications need.');
+  return { pushToken: (await Notifications.getExpoPushTokenAsync({ projectId })).data };
+}
+
+async function askPermission() {
+  // Must come first after the tap: iPhones ignore the question otherwise.
+  if (isWeb) return (await Notification.requestPermission()) === 'granted';
+  if (Platform.OS === 'android')
+    await Notifications.setNotificationChannelAsync('episodes', {
+      name: 'Episode alerts',
+      importance: Notifications.AndroidImportance.DEFAULT,
+      sound: 'default',
+    });
+  return (await Notifications.requestPermissionsAsync()).granted;
+}
+
 export function NotificationProvider({ children }: { children: ReactNode }) {
   const { data, ready } = useTracker();
-  const [enabled, setEnabled] = useState(false);
   const [status, setStatus] = useState<NotificationStatus>('loading');
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const enabledRef = useRef(false);
-  const deviceId = useRef<string | null>(null);
-  const expoPushToken = useRef<string | null>(null);
-  const queue = useRef<Promise<void>>(Promise.resolve());
-  const handledResponses = useRef(new Set<string>());
-  const authUserId = useRef<string | null>(null);
+  const enabled = status === 'enabled';
 
-  const getDeviceId = useCallback(async () => {
-    if (deviceId.current) return deviceId.current;
-    let id = await AsyncStorage.getItem(DEVICE_ID_KEY);
-    if (!id) {
-      id = Crypto.randomUUID();
-      await AsyncStorage.setItem(DEVICE_ID_KEY, id);
+  const sync = useCallback(async () => {
+    await callServer('sync', {
+      ...(await pushAddress()),
+      platform: Platform.OS,
+      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+      shows: Object.values(data.shows).map(({ id, name, addedAt }) => ({ id, name, addedAt })),
+      watchedEpisodeIds: Object.keys(data.watched).map(Number),
+    });
+  }, [data]);
+
+  /** Runs a user action, showing progress and any problem. */
+  const run = useCallback(async (action: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await action();
+      return true;
+    } catch (e) {
+      setError(messageOf(e));
+      return false;
+    } finally {
+      setBusy(false);
     }
-    deviceId.current = id;
-    return id;
   }, []);
-
-  const ensureSession = useCallback(async () => {
-    if (!supabase) throw new Error('Episode notifications require Supabase setup.');
-    const { data: current, error: sessionError } = await supabase.auth.getSession();
-    if (sessionError) throw sessionError;
-    if (current.session) return current.session;
-    const { data: anonymous, error: anonymousError } = await supabase.auth.signInAnonymously();
-    if (anonymousError) throw anonymousError;
-    if (!anonymous.session) throw new Error('Could not create a device notification session.');
-    return anonymous.session;
-  }, []);
-
-  const registerDevice = useCallback(
-    async (action: DeviceAction) => {
-      const client = supabase;
-      if (!client) return;
-      const request = queue.current.then(async () => {
-        const session = await ensureSession();
-        const id = await getDeviceId();
-        let pushToken: string | undefined;
-        if (action === 'sync') {
-          if (!Device.isDevice) throw new Error('Push notifications require a physical iOS or Android device.');
-          const projectId = Constants.easConfig?.projectId ?? Constants.expoConfig?.extra?.eas?.projectId;
-          if (!projectId) throw new Error('Set up an EAS project ID before registering for push notifications.');
-          const permissions = await Notifications.getPermissionsAsync();
-          if (!permissions.granted) throw new Error('Notifications are not enabled for TV Tracker on this device.');
-          expoPushToken.current ??= (await Notifications.getExpoPushTokenAsync({ projectId })).data;
-          pushToken = expoPushToken.current;
-        }
-
-        const body = {
-          action,
-          deviceId: id,
-          appActive: AppState.currentState === 'active',
-          ...(pushToken ? { pushToken } : {}),
-          ...(action === 'sync'
-            ? {
-                platform: Platform.OS,
-                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
-                shows: Object.values(data.shows).map(({ id: showId, name, addedAt }) => ({
-                  id: showId,
-                  name,
-                  addedAt,
-                })),
-                watchedEpisodeIds: Object.keys(data.watched).map(Number),
-              }
-            : {}),
-        };
-        const { error: invokeError } = await client.functions.invoke('notification-device', {
-          body,
-          headers: { Authorization: `Bearer ${session.access_token}` },
-        });
-        if (invokeError) throw invokeError;
-        setError(null);
-        if (enabledRef.current) setStatus('enabled');
-      });
-      queue.current = request.catch(() => {});
-      return request;
-    },
-    [data, ensureSession, getDeviceId]
-  );
-
-  const dismissVisibleNotifications = useCallback(async () => {
-    const visible = await Notifications.getPresentedNotificationsAsync();
-    await Promise.all(
-      visible
-        .filter((notification) => notification.request.content.data?.kind === 'tv-tracker-catchup')
-        .map((notification) => Notifications.dismissNotificationAsync(notification.request.identifier))
-    );
-  }, []);
-
-  const acknowledgeAndNavigate = useCallback(
-    async (response: Notifications.NotificationResponse) => {
-      const payload = response.notification.request.content.data;
-      if (payload?.kind !== 'tv-tracker-catchup') return;
-      const responseKey = `${response.notification.request.identifier}:${response.actionIdentifier}`;
-      if (handledResponses.current.has(responseKey)) return;
-      handledResponses.current.add(responseKey);
-
-      if (
-        response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER &&
-        response.actionIdentifier !== 'open'
-      ) {
-        await registerDevice('dismiss').catch((e) => {
-          setError(e instanceof Error ? e.message : String(e));
-        });
-        await Notifications.clearLastNotificationResponseAsync();
-        return;
-      }
-
-      await registerDevice('open').catch((e) => {
-        setError(e instanceof Error ? e.message : String(e));
-      });
-      await dismissVisibleNotifications().catch((e) => {
-        setError(e instanceof Error ? e.message : String(e));
-      });
-      const path = payload.path;
-      if (typeof path === 'string' && (path === '/(tabs)' || /^\/(episode|show)\/\d+$/.test(path))) {
-        router.navigate(path as Href);
-      }
-      await Notifications.clearLastNotificationResponseAsync();
-    },
-    [dismissVisibleNotifications, registerDevice]
-  );
 
   const enable = useCallback(async () => {
-    if (Platform.OS === 'web') {
-      setStatus('unsupported');
-      setError('Episode push notifications are currently available in the iOS and Android apps.');
-      return;
-    }
-    if (!supabase) {
-      setStatus('error');
-      setError('Set up Supabase and the notification backend first.');
-      return;
-    }
-
-    try {
-      const permissions = await Notifications.getPermissionsAsync();
-      const requested = permissions.granted ? permissions : await Notifications.requestPermissionsAsync();
-      if (!requested.granted) {
-        setStatus('disabled');
-        setError('Allow notifications for TV Tracker in your device settings to enable episode alerts.');
-        return;
-      }
-      if (Platform.OS === 'android') {
-        await Notifications.setNotificationChannelAsync('episodes', {
-          name: 'Episode alerts',
-          importance: Notifications.AndroidImportance.DEFAULT,
-          sound: 'default',
-        });
-      }
-      await Promise.all(
-        CATEGORY_IDS.map((identifier, index) =>
-          Notifications.setNotificationCategoryAsync(
-            identifier,
-            [
-              {
-                identifier: 'open',
-                buttonTitle: ['Open episode', 'Catch up', 'View shows'][index],
-              },
-            ],
-            { customDismissAction: true }
-          )
-        )
-      );
-      await ensureSession();
+    await run(async () => {
+      if (!(await askPermission()))
+        throw new Error("Notifications are blocked. Allow them for TV Tracker in your phone's settings, then try again.");
+      await sync();
       await AsyncStorage.setItem(ENABLED_KEY, 'true');
-      enabledRef.current = true;
-      setEnabled(true);
       setStatus('enabled');
-    } catch (e) {
-      setStatus('error');
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [ensureSession]);
+    });
+  }, [run, sync]);
 
   const disable = useCallback(async () => {
-    try {
-      await registerDevice('disable');
+    await run(async () => {
+      await callServer('disable');
+      if (isWeb) await unsubscribeWebPush();
       await AsyncStorage.removeItem(ENABLED_KEY);
-      enabledRef.current = false;
-      expoPushToken.current = null;
-      setEnabled(false);
-      await dismissVisibleNotifications();
       setStatus('disabled');
-      setError(null);
-    } catch (e) {
-      setStatus('error');
-      setError(e instanceof Error ? e.message : String(e));
-    }
-  }, [dismissVisibleNotifications, registerDevice]);
+    });
+  }, [run]);
+
+  const sendTest = useCallback(
+    () =>
+      run(async () => {
+        await sync();
+        await callServer('test');
+      }),
+    [run, sync]
+  );
 
   useEffect(() => {
-    if (Platform.OS === 'web') {
+    const problem = webPushProblem();
+    if (problem) {
       setStatus('unsupported');
+      setError(problem);
       return;
     }
     AsyncStorage.getItem(ENABLED_KEY)
-      .then((value) => {
-        enabledRef.current = value === 'true';
-        setEnabled(enabledRef.current);
-        setStatus(enabledRef.current ? 'enabled' : 'disabled');
-      })
-      .catch((e) => {
-        setStatus('error');
-        setError(e instanceof Error ? e.message : String(e));
-      });
+      .then((value) => setStatus(value === 'true' ? 'enabled' : 'disabled'))
+      .catch(() => setStatus('disabled'));
   }, []);
 
+  // Keep the server's copy of followed shows and watched episodes current.
   useEffect(() => {
-    if (!enabledRef.current || !ready) return;
+    if (!enabled || !ready) return;
     const timer = setTimeout(() => {
-      if (AppState.currentState === 'active') {
-        dismissVisibleNotifications().catch((e) => {
-          setError(e instanceof Error ? e.message : String(e));
-        });
-      }
-      registerDevice('sync').catch((e) => {
-        setStatus('error');
-        setError(e instanceof Error ? e.message : String(e));
-      });
-    }, 800);
+      sync().then(
+        () => setError(null),
+        (e) => setError(messageOf(e))
+      );
+    }, 2000);
     return () => clearTimeout(timer);
-  }, [data, dismissVisibleNotifications, ready, registerDevice, status]);
+  }, [enabled, ready, sync]);
 
   useEffect(() => {
-    if (!enabledRef.current) return;
-    const subscription = AppState.addEventListener('change', (state) => {
-      const action = state === 'active' ? 'open' : state === 'background' ? 'background' : null;
-      if (!action) return;
-      registerDevice(action).catch((e) => {
-        setStatus('error');
-        setError(e instanceof Error ? e.message : String(e));
-      });
-      if (action === 'open') dismissVisibleNotifications().catch((e) => {
-        setError(e instanceof Error ? e.message : String(e));
-      });
-    });
-    const heartbeat = setInterval(() => {
-      if (AppState.currentState !== 'active') return;
-      registerDevice('heartbeat').catch((e) => {
-        setStatus('error');
-        setError(e instanceof Error ? e.message : String(e));
-      });
-    }, 3 * 60 * 1000);
-    return () => {
-      subscription.remove();
-      clearInterval(heartbeat);
+    if (isWeb) return onWebPushOpen(openPath);
+    const open = (response: Notifications.NotificationResponse) => {
+      openPath(response.notification.request.content.data?.path);
+      Notifications.clearLastNotificationResponseAsync().catch(() => {});
     };
-  }, [dismissVisibleNotifications, registerDevice, status]);
-
-  useEffect(() => {
-    const client = supabase;
-    if (!enabled || !client) return;
-    const { data: authListener } = client.auth.onAuthStateChange((_event, session) => {
-      const userId = session?.user.id ?? null;
-      if (authUserId.current === userId) return;
-      authUserId.current = userId;
-      setTimeout(() => {
-        registerDevice('sync').catch((e) => {
-          setStatus('error');
-          setError(e instanceof Error ? e.message : String(e));
-        });
-      }, 0);
-    });
-    return () => authListener.subscription.unsubscribe();
-  }, [enabled, registerDevice]);
-
-  useEffect(() => {
-    if (!enabledRef.current) return;
-    const responseSubscription = Notifications.addNotificationResponseReceivedListener((response) => {
-      acknowledgeAndNavigate(response).catch((e) => setError(e instanceof Error ? e.message : String(e)));
-    });
-    Notifications.getLastNotificationResponseAsync()
-      .then((response) => response && acknowledgeAndNavigate(response))
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
-    return () => responseSubscription.remove();
-  }, [acknowledgeAndNavigate, status]);
+    const subscription = Notifications.addNotificationResponseReceivedListener(open);
+    Notifications.getLastNotificationResponseAsync().then((r) => r && open(r), () => {});
+    return () => subscription.remove();
+  }, []);
 
   const value = useMemo<NotificationValue>(
-    () => ({ enabled, status, error, enable, disable }),
-    [enabled, status, error, enable, disable]
+    () => ({ enabled, status, busy, error, enable, disable, sendTest }),
+    [enabled, status, busy, error, enable, disable, sendTest]
   );
   return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
 }
