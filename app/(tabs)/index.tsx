@@ -10,16 +10,20 @@ import { colors, radius } from '@/constants/theme';
 import { getCrossovers, watchFirst } from '@/lib/crossovers';
 import { useAsync } from '@/lib/useAsync';
 import { useMyShows, type ShowProgress } from '@/lib/useMyShows';
-import { epCode, formatDate } from '@/lib/utils';
+import { epCode, epDate, formatDate } from '@/lib/utils';
 import { useTracker } from '@/store/tracker';
 
 /** A started show moves to "Not watched in a while" with this many episodes waiting... */
 const STALE_EPISODES = 5;
-/** ...and nothing watched for this long, so a show being binged stays under "Watch next". */
+/** ...and nothing watched for this long although there was something to watch. */
 const STALE_AFTER = 30 * 24 * 60 * 60 * 1000;
 
-const isStale = (p: ShowProgress) =>
-  p.aired.length - p.watchedCount >= STALE_EPISODES && Date.now() - p.lastWatchedAt >= STALE_AFTER;
+function isStale(p: ShowProgress) {
+  if (!p.next || p.aired.length - p.watchedCount < STALE_EPISODES) return false;
+  // Waiting for a new season doesn't count: the clock starts once the next episode is out.
+  const waitingSince = Math.max(p.lastWatchedAt, epDate(p.next)?.getTime() ?? 0);
+  return Date.now() - waitingSince >= STALE_AFTER;
+}
 
 export default function ShowsScreen() {
   const { stats, ready } = useTracker();
