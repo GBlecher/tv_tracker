@@ -76,6 +76,8 @@ function Invite({ way, onClose, onBrowser }: { way: InstallWay; onClose: () => v
   const download = async () => {
     if (way === 'chrome') return openInChrome();
     if (way !== 'prompt') return setStage('steps');
+    // Samsung's browser often never offers it. Chrome does, so don't wait.
+    if (!canPrompt() && /Android/.test(navigator.userAgent) && !isChrome()) return openInChrome();
     if (!canPrompt()) return setStage('waiting');
     const answer = await promptInstall();
     if (answer) {
@@ -145,15 +147,12 @@ function Invite({ way, onClose, onBrowser }: { way: InstallWay; onClose: () => v
       {stage === 'failed' && (
         <>
           <Text role="heading" style={styles.title}>
-            This window can’t download it
+            There is no download here
           </Text>
           <Text style={styles.text}>
-            Private or incognito windows can’t download web apps. If you already have TV Tracker, open it with its icon.
+            TV Tracker is probably on this device already. Look for its icon among your apps.
           </Text>
           <View style={styles.buttons}>
-            {/Android/.test(navigator.userAgent) && !isChrome() && (
-              <Button title="Download with Chrome" icon="download-outline" onPress={openInChrome} style={styles.big} />
-            )}
             <Button title="Continue in the browser" variant="secondary" onPress={onBrowser} style={styles.big} />
           </View>
         </>
