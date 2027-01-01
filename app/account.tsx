@@ -1,111 +1,21 @@
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { EmailCode } from '@/components/EmailCode';
 import { PasswordInput } from '@/components/PasswordInput';
-import { Button, SectionHeader } from '@/components/ui';
+import { Button } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
-import { exportBackup, pickBackup } from '@/lib/backup';
 import { takeCodeLink, type CodePurpose } from '@/lib/emailCode';
 import { isPreview } from '@/lib/preview';
-import { useMovies } from '@/store/movies';
-import { useNotifications } from '@/store/notifications';
 import { useSync } from '@/store/sync';
-import { useTracker } from '@/store/tracker';
-
-function notify(title: string, message: string) {
-  if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
-  else Alert.alert(title, message);
-}
-
-function ask(title: string, message: string, okText: string): Promise<boolean> {
-  if (Platform.OS === 'web') return Promise.resolve(window.confirm(`${title}\n\n${message}`));
-  return new Promise((resolve) =>
-    Alert.alert(title, message, [
-      { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-      { text: okText, onPress: () => resolve(true) },
-    ])
-  );
-}
 
 const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function AccountScreen() {
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
-      <SectionHeader title="Account & sync" />
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingVertical: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
       <SyncSection />
-      {Platform.OS === 'web' && <RefreshSection />}
-      <SectionHeader title="Notifications" />
-      <NotificationsSection />
-      <SectionHeader title="Backup & restore" />
-      <BackupSection />
     </ScrollView>
-  );
-}
-
-/** The Home Screen app has no browser reload button of its own. */
-function RefreshSection() {
-  const [refreshing, setRefreshing] = useState(false);
-  return (
-    <View style={[styles.card, { marginTop: 12 }]}>
-      <Text style={styles.muted}>Reload the app to get the latest version and the newest episode info. Your shows are kept.</Text>
-      <Button
-        title={refreshing ? 'Refreshing…' : 'Refresh app'}
-        icon="refresh"
-        variant="secondary"
-        disabled={refreshing}
-        onPress={() => {
-          setRefreshing(true);
-          window.location.reload();
-        }}
-      />
-    </View>
-  );
-}
-
-function NotificationsSection() {
-  const { status, enabled, busy, error, waiting, enable, disable, sendTest } = useNotifications();
-  const { session } = useSync();
-  const [tested, setTested] = useState(false);
-  return (
-    <View style={styles.card}>
-      <Text style={styles.muted}>
-        At 10 AM and 8 PM, get one notification if there is news since the last one: episodes of your shows or saved movies that came
-        out, and release dates that changed. Nothing new, no notification.
-      </Text>
-      {error && <Text style={[styles.muted, status !== 'unsupported' && { color: colors.danger }]}>{error}</Text>}
-      {waiting && !enabled && !error && (
-        <Text style={styles.muted}>
-          {session ? 'Allowed. They will be turned on in a moment.' : 'Allowed. To get them, sign in above or add your first show.'}
-        </Text>
-      )}
-      {tested && !error && <Text style={styles.muted}>Test sent. It should arrive within a minute.</Text>}
-      {status !== 'unsupported' && (
-        <Button
-          title={busy ? 'One moment…' : enabled ? 'Turn off notifications' : 'Turn on notifications'}
-          icon={enabled ? 'notifications-off-outline' : 'notifications-outline'}
-          variant={enabled ? 'secondary' : 'primary'}
-          onPress={() => {
-            setTested(false);
-            if (enabled) disable();
-            else enable();
-          }}
-          disabled={busy || status === 'loading'}
-        />
-      )}
-      {enabled && (
-        <Button
-          title="Send a test notification"
-          icon="paper-plane-outline"
-          onPress={async () => {
-            setTested(false);
-            setTested(await sendTest());
-          }}
-          disabled={busy}
-        />
-      )}
-    </View>
   );
 }
 
@@ -141,7 +51,7 @@ function SyncSection() {
         <Text style={styles.title}>Cloud sync is not set up</Text>
         <Text style={styles.muted}>
           Add your Supabase Project URL and publishable key to the .env.local file (see .env.example and the README), then restart
-          the app. Until then you can still move your data with a backup file below.
+          the app. Until then you can still move your data with a backup file (Profile, Backup).
         </Text>
       </View>
     );
@@ -192,7 +102,6 @@ function SyncSection() {
         </Text>
         <Button title="Sync now" icon="sync" onPress={sync.syncNow} disabled={sync.status === 'syncing'} />
         <Button title="Change password" icon="key-outline" variant="secondary" onPress={openCode('password')} />
-        <Button title="Sign out" icon="log-out-outline" variant="secondary" onPress={sync.signOut} />
       </View>
     );
   }
@@ -285,51 +194,6 @@ function SyncSection() {
         onPress={() => switchMode(mode === 'in' ? 'up' : 'in')}
         disabled={busy}
       />
-    </View>
-  );
-}
-
-function BackupSection() {
-  const { data, stats, mergeIn } = useTracker();
-  const { data: movieData, movies, mergeIn: mergeMovies } = useMovies();
-
-  const doExport = async () => {
-    try {
-      await exportBackup(data, movieData);
-    } catch (e) {
-      notify('Backup failed', errMsg(e));
-    }
-  };
-
-  const doImport = async () => {
-    try {
-      const backup = await pickBackup();
-      if (!backup) return;
-      const shows = Object.keys(backup.data.shows).length;
-      const eps = Object.keys(backup.data.watched).length;
-      const films = Object.values(backup.movies).filter((m) => !m.removed).length;
-      const ok = await ask(
-        'Restore backup?',
-        `This backup has ${shows} shows, ${eps} watched episodes and ${films} movies. They will be combined with what's already on this device.`,
-        'Restore'
-      );
-      if (!ok) return;
-      mergeIn(backup.data);
-      mergeMovies(backup.movies);
-      notify('Backup restored', 'Your shows, watched episodes and movies have been restored.');
-    } catch (e) {
-      notify('Restore failed', errMsg(e));
-    }
-  };
-
-  return (
-    <View style={styles.card}>
-      <Text style={styles.muted}>
-        Save a backup file ({stats.shows} shows, {stats.episodes} watched episodes, {movies.length} movies) and open it on another device to
-        copy your data over — no account needed.
-      </Text>
-      <Button title="Save backup file" icon="download-outline" onPress={doExport} />
-      <Button title="Restore from backup" icon="folder-open-outline" variant="secondary" onPress={doImport} />
     </View>
   );
 }

@@ -28,6 +28,8 @@ interface SyncValue {
   checkCode: (purpose: CodePurpose, email: string, code: string) => Promise<void>;
   setPassword: (password: string) => Promise<void>;
   signOut: () => Promise<void>;
+  /** Deletes the account and everything saved in it. What is on this device stays. */
+  deleteAccount: () => Promise<void>;
   syncNow: () => Promise<void>;
 }
 
@@ -154,6 +156,22 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     setStatus('idle');
   }, []);
 
+  const deleteAccount = useCallback(async () => {
+    if (!supabase) throw new Error('Cloud sync is not configured.');
+    const { error } = await supabase.functions.invoke('delete-account', { body: { confirm: true } });
+    if (error) {
+      const context = (error as { context?: unknown }).context;
+      const detail = context instanceof Response ? await context.json().catch(() => null) : null;
+      throw new Error(detail?.error ?? 'The server could not be reached. Nothing was deleted.');
+    }
+    // Only here: the server no longer knows this session.
+    await supabase.auth.signOut({ scope: 'local' });
+    lastSyncedJson.current = null;
+    setLastSynced(null);
+    setError(null);
+    setStatus('idle');
+  }, []);
+
   const value = useMemo<SyncValue>(
     () => ({
       configured: !!supabase,
@@ -168,9 +186,10 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       checkCode,
       setPassword,
       signOut,
+      deleteAccount,
       syncNow,
     }),
-    [session, status, error, lastSynced, signIn, signUp, sendCode, checkCode, setPassword, signOut, syncNow]
+    [session, status, error, lastSynced, signIn, signUp, sendCode, checkCode, setPassword, signOut, deleteAccount, syncNow]
   );
 
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;

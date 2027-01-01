@@ -212,6 +212,7 @@ export function Button({
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      role="button"
       style={({ pressed }) => [
         styles.button,
         { backgroundColor: bg, opacity: disabled ? 0.5 : pressed ? 0.75 : 1 },

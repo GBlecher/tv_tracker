@@ -9,6 +9,7 @@ interface ServicesValue {
   mine: string[];
   isMine: (service: string) => boolean;
   toggle: (service: string) => void;
+  reset: () => void;
 }
 
 const ServicesContext = createContext<ServicesValue | null>(null);
@@ -35,7 +36,7 @@ export function ServicesProvider({ children }: { children: ReactNode }) {
     setMine((list) => (list.includes(service) ? list.filter((s) => s !== service) : [...list, service]));
   }, []);
 
-  const value = useMemo<ServicesValue>(() => ({ mine, isMine: (s) => mine.includes(s), toggle }), [mine, toggle]);
+  const value = useMemo<ServicesValue>(() => ({ mine, isMine: (s) => mine.includes(s), toggle, reset: () => setMine([]) }), [mine, toggle]);
 
   return <ServicesContext.Provider value={value}>{children}</ServicesContext.Provider>;
 }

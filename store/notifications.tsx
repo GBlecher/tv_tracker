@@ -36,6 +36,8 @@ interface NotificationValue {
   askOnce: () => void;
   enable: () => Promise<void>;
   disable: () => Promise<void>;
+  /** Turns them off here only, for when the server has already dropped this device. */
+  forget: () => Promise<void>;
   sendTest: () => Promise<boolean>;
 }
 
@@ -73,7 +75,7 @@ async function callServer(action: 'config' | 'sync' | 'test' | 'disable', extra:
   if (!current.session) {
     // Lets people without an account use notifications, if the project allows it.
     const { error } = await supabase.auth.signInAnonymously();
-    if (error) throw new Error('Sign in under Account & sync first, then turn on notifications.');
+    if (error) throw new Error('Sign in under Profile, Account first, then turn on notifications.');
   }
   const { data, error } = await supabase.functions.invoke('notification-device', {
     body: { action, deviceId: await getDeviceId(), ...extra },
@@ -219,6 +221,13 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     });
   }, [run]);
 
+  const forget = useCallback(async () => {
+    await AsyncStorage.multiRemove([ENABLED_KEY, WANTED_KEY]);
+    setWaiting(false);
+    setStatus((s) => (s === 'unsupported' ? s : 'disabled'));
+    if (isWeb) await unsubscribeWebPush().catch(() => {});
+  }, []);
+
   const sendTest = useCallback(
     () =>
       run(async () => {
@@ -268,8 +277,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<NotificationValue>(
-    () => ({ enabled, status, busy, error, waiting, askOnce, enable, disable, sendTest }),
-    [enabled, status, busy, error, waiting, askOnce, enable, disable, sendTest]
+    () => ({ enabled, status, busy, error, waiting, askOnce, enable, disable, forget, sendTest }),
+    [enabled, status, busy, error, waiting, askOnce, enable, disable, forget, sendTest]
   );
   return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
 }

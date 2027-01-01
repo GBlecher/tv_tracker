@@ -22,7 +22,7 @@ npx expo start        # press a (Android), i (iOS), w (web) — or scan the QR c
 | **Shows** | Watch list: *Watch next* (with one-tap "mark watched"), *Not watched in a while* (an unwatched episode has been out for 30 days with nothing watched since, or 5 releases were missed), *Not started yet*, *Coming up* (caught up, next episode listed), *Not announced yet* (caught up, not ended, nothing listed), *Finished* (series ended, everything watched) |
 | **Discover** | Search shows & people, **For you**: *Picked for you*, *Because you watch …*, then what's trending, premiering and on today, limited to shows like the ones you follow. **All shows**: a gallery of every show on TVmaze, sorted by popularity, rating, release date or name and filtered by category, service, type, release years, rating, status and language |
 | **Calendar** | Your shows' episodes as one timeline that opens at today (past episodes above, upcoming below, watched ones dimmed, floating *Today* button to jump back), plus a 9-day TV guide (US/UK/CA/AU TV + streaming) |
-| **Profile** | TV time watched (months/days/hours), episode and show stats, progress per show, link to *Account, sync & backup* |
+| **Profile** | TV time watched (months/days/hours), episode and show stats, progress per show, and the settings: *My experience* (services, hidden suggestions, notifications), *Backup*, *Account*. Sign out, *Reset data* and *Delete account* are at the bottom; the last two need a typed phrase |
 
 **Movies** has its own tab with only your own movies (finding new ones is under Discover → Movies), kept apart from the shows: its own list on the device (`store/movies.tsx`) and its own table in Supabase. A movie's page lists its series in order with a *Watch first* reminder, then the rest of its world, then similar movies from outside it. Worlds such as Star Wars, Marvel and Middle-earth can be listed in release or story order, with or without their TV series; these lists are kept by hand in `lib/worlds.ts`, because TMDB has no story order. To set it up, run `supabase/movies.sql`, save a TMDB key as the `TMDB_API_KEY` secret under Supabase → Edge Functions → Secrets, and run `supabase functions deploy movies`.
 
@@ -34,7 +34,7 @@ A show with more than three seasons folds them into one row. Below the seasons, 
 
 *You might also like* comes below that, with up to 12 similar shows: handpicked ones (`lib/picks.ts`), others by the same creators, then the closest matches by category, popularity, rating and age. Shows you follow are left out. Discover's *For you* uses the same suggestions for all your shows (`lib/taste.ts`); pull it down to rebuild them after changes. Both only read your list.
 
-**Hold down a suggested show** for a menu: *Add to my shows*, *Hide this show* (only that one), *Not for me* and *Watch trailer*. *Not for me* hides the show and moves similar ones down (`lib/rejections.ts`); several of one kind push that kind out. The ••• beside a *Because you watch* title switches the row to another of your shows or stops suggestions from that show, which stays in your list. All of it can be undone from the message that follows or under *Profile → Hidden suggestions*. These choices are stored on the device only, apart from your shows and progress.
+**Hold down a suggested show** for a menu: *Add to my shows*, *Hide this show* (only that one), *Not for me* and *Watch trailer*. *Not for me* hides the show and moves similar ones down (`lib/rejections.ts`); several of one kind push that kind out. The ••• beside a *Because you watch* title switches the row to another of your shows or stops suggestions from that show, which stays in your list. All of it can be undone from the message that follows or under *Profile → My experience → Hidden suggestions*. These choices are stored on the device only, apart from your shows and progress.
 
 **The show list:** TVmaze can't browse or filter all shows, so `supabase/catalog.sql` keeps a copy in Supabase that the `sync-catalog` function refreshes every night. To set it up, run that file after `notifications.sql` and run `supabase functions deploy sync-catalog`. Without it, *All shows* and the suggestions stay empty and the rest works as before.
 
@@ -51,7 +51,7 @@ Time zones: all dates and times are shown in the device's time zone, so an episo
 
 ## Moving your data between devices
 
-Your followed shows and watched episodes are stored on the device. Go to **Profile → Account, sync & backup** to move them:
+Your followed shows and watched episodes are stored on the device. Go to **Profile → Backup** or **Profile → Account** to move them:
 
 - **Backup file (no account):** *Save backup file* downloads (web) or shares (phone) a `tvtracker-backup-YYYY-MM-DD.json` file. Use *Restore from backup* on the other device to load it. The backup is combined with what's already there, so nothing is lost.
 - **Cloud sync (Supabase account):** sign in with the same email on each device. Changes sync automatically: a couple of seconds after each change, when the app opens or comes back to the foreground, and every 2 minutes. Unwatching an episode or removing a show also syncs.
@@ -63,6 +63,7 @@ Your followed shows and watched episodes are stored on the device. Go to **Profi
 2. In **SQL Editor**, paste and run [supabase/schema.sql](supabase/schema.sql). It creates the `tracker_state` table with row-level security, so each user can only read and write their own data.
 3. Copy `.env.example` to `.env.local`. Fill in the **Project URL** and the **Publishable key** (`sb_publishable_...`). Both are under the **Connect** button at the top of the dashboard, or under **Project Settings → API Keys** (the URL is also under **Project Settings → Data API**). Never use a *Secret* key in the app. The legacy `anon` key also works, set as `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 4. Restart `npx expo start`.
+5. Run `supabase functions deploy delete-account`, which *Delete account* uses. Without it the button shows an error and deletes nothing.
 
 **Password reset emails.** *Forgot password?* emails a code. Supabase's own email service only writes to members of your Supabase organization, so connect an email account, for example Gmail:
 
@@ -84,7 +85,7 @@ After that choice the system's own notification question opens, without a questi
 
 ### Notifications
 
-Turn them on under **Profile → Account, sync & backup → Notifications**. At 10 AM and 8 PM in the device's time zone you get at most one notification, covering unwatched episodes of your shows that came out since the previous one: "A new episode of X is out." for one, "You have new episodes out." for several, nothing when there are none. The same notification tells you when a saved movie comes out, when an episode or movie gets a different release date, and when a new season gets its first date. For that, the release dates at the previous notification are kept in `notification_devices.release_dates`. Opening the app doesn't cancel it.
+Turn them on under **Profile → My experience → Notifications**. At 10 AM and 8 PM in the device's time zone you get at most one notification, covering unwatched episodes of your shows that came out since the previous one: "A new episode of X is out." for one, "You have new episodes out." for several, nothing when there are none. The same notification tells you when a saved movie comes out, when an episode or movie gets a different release date, and when a new season gets its first date. For that, the release dates at the previous notification are kept in `notification_devices.release_dates`. Opening the app doesn't cancel it.
 
 This works in the web app. On iPhone and iPad it has to be opened from the Home Screen (Safari → Share → Add to Home Screen). Installed iOS/Android builds also need an EAS project (`npx eas-cli@latest init`) with push credentials.
 

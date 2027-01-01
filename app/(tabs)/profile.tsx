@@ -3,32 +3,22 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
-import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useInstall } from '@/components/InstallInvite';
-import { Button, PosterCard, ProgressBar } from '@/components/ui';
+import { Row, RowGroup } from '@/components/Rows';
+import { PosterCard, ProgressBar } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
+import { ask } from '@/lib/dialogs';
 import { shareApp } from '@/lib/install';
 import { useMyShows } from '@/lib/useMyShows';
 import { splitMinutes } from '@/lib/utils';
-import { useNotForMe } from '@/store/notForMe';
+import { useSync } from '@/store/sync';
 import { useTracker } from '@/store/tracker';
 
-function confirm(title: string, message: string, onConfirm: () => void) {
-  if (Platform.OS === 'web') {
-    if (window.confirm(`${title}\n\n${message}`)) onConfirm();
-    return;
-  }
-  Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Reset', style: 'destructive', onPress: onConfirm },
-  ]);
-}
-
 export default function ProfileScreen() {
-  const { stats, reset } = useTracker();
-  const { rejected, muted } = useNotForMe();
-  const hiddenCount = rejected.length + muted.length;
+  const { stats } = useTracker();
+  const { session, email, status, signOut } = useSync();
   const { progress } = useMyShows();
   const [showsOpen, setShowsOpen] = useState(false);
   const install = useInstall();
@@ -39,6 +29,24 @@ export default function ProfileScreen() {
 
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
+      <RowGroup>
+        <Row
+          icon={session ? 'person-circle-outline' : 'log-in-outline'}
+          label={session ? (email ?? 'My account') : 'Sign in or create an account'}
+          detail={
+            session
+              ? status === 'error'
+                ? 'Sync problem, tap to see'
+                : status === 'syncing'
+                  ? 'Syncing…'
+                  : 'Synced. Account and password'
+              : 'Keep your shows safe and on all your devices'
+          }
+          onPress={() => router.push('/account')}
+          opens
+        />
+      </RowGroup>
+
       <View style={styles.timeCard}>
         <Text style={styles.timeLabel}>TV TIME</Text>
         <View style={styles.timeRow}>
@@ -85,36 +93,36 @@ export default function ProfileScreen() {
         </View>
       )}
 
-      <View style={{ padding: 16, gap: 12, marginTop: showsOpen ? 24 : 0 }}>
-        <Button title="My streaming services" icon="play-circle-outline" variant="secondary" onPress={() => router.push('/services')} />
-        <Button
-          title={hiddenCount > 0 ? `Hidden suggestions (${hiddenCount})` : 'Hidden suggestions'}
-          icon="eye-off-outline"
-          variant="secondary"
-          onPress={() => router.push('/not-for-me')}
+      <RowGroup title="Settings">
+        <Row
+          icon="sparkles-outline"
+          label="My experience"
+          detail="Streaming services, hidden suggestions, notifications"
+          onPress={() => router.push('/experience')}
+          opens
         />
-        <Button title="Account, sync & backup" icon="cloud-upload-outline" onPress={() => router.push('/account')} />
-        {install && <Button title="Download as a web app" icon="download-outline" variant="secondary" onPress={install} />}
-        {Platform.OS === 'web' && (
-          <Button
-            title={shared ? 'Link copied' : 'Share TV Tracker'}
+        <Row icon="save-outline" label="Backup" detail="Save your data to a file, or restore it" onPress={() => router.push('/backup')} opens />
+      </RowGroup>
+
+      {Platform.OS === 'web' && (
+        <RowGroup title="App">
+          {install && <Row icon="download-outline" label="Download as a web app" onPress={install} />}
+          <Row
             icon={shared ? 'checkmark' : 'share-social-outline'}
-            variant="secondary"
+            label={shared ? 'Link copied' : 'Share TV Tracker'}
             onPress={() => shareApp().then((how) => setShared(how === 'copied'), () => {})}
           />
-        )}
-        <Button
-          title="Reset all data"
-          icon="trash-outline"
-          variant="secondary"
-          onPress={() =>
-            confirm(
-              'Reset all data?',
-              'This removes every show and watched episode from this device (and from your other devices if you are signed in to sync).',
-              reset
-            )
-          }
-        />
+          {/* The installed app has no reload button of its own. */}
+          <Row
+            icon="refresh"
+            label="Refresh app"
+            detail="Get the latest version and episode info"
+            onPress={() => window.location.reload()}
+          />
+        </RowGroup>
+      )}
+
+      <View style={styles.about}>
         <Text style={[styles.muted, { textAlign: 'center' }]}>
           Show data from{' '}
           <Text style={styles.link} onPress={() => WebBrowser.openBrowserAsync('https://www.tvmaze.com')}>
@@ -137,6 +145,30 @@ export default function ProfileScreen() {
           </Text>
         </Pressable>
       </View>
+
+      <RowGroup title="Leave or start over">
+        {session && (
+          <Row
+            icon="log-out-outline"
+            label="Sign out"
+            detail="What is on this device stays"
+            onPress={async () => {
+              if (await ask('Sign out?', 'Your shows and movies stay on this device and in your account.', 'Sign out')) await signOut();
+            }}
+          />
+        )}
+        <Row icon="trash-outline" label="Reset data" detail="Erase your shows, episodes and movies" onPress={() => router.push('/reset')} opens danger />
+        {session && (
+          <Row
+            icon="person-remove-outline"
+            label="Delete account"
+            detail="Erase your account and everything saved in it"
+            onPress={() => router.push('/delete-account')}
+            opens
+            danger
+          />
+        )}
+      </RowGroup>
     </ScrollView>
   );
 }
@@ -163,6 +195,7 @@ const TMDB_LOGO =
   'https://www.themoviedb.org/assets/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg';
 
 const styles = StyleSheet.create({
+  about: { gap: 12, paddingHorizontal: 24, marginTop: 28 },
   tmdb: { alignItems: 'center', gap: 6 },
   tmdbLogo: { width: 90, height: 14 },
   timeCard: {
