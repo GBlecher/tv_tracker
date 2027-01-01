@@ -177,6 +177,19 @@ export async function searchPeople(query: string) {
   return res.map((r) => r.person);
 }
 
+/** Finds a show by its ID on TheTVDB or IMDb. null when TVmaze doesn't have it. */
+export async function lookupShow({ imdb, thetvdb }: { imdb: string | null; thetvdb: number | null }) {
+  for (const query of [thetvdb && `thetvdb=${thetvdb}`, imdb && `imdb=${imdb}`]) {
+    if (!query) continue;
+    try {
+      return await get<Show>(`/lookup/shows?${query}`);
+    } catch (e) {
+      if (!(e instanceof NotFoundError)) throw e;
+    }
+  }
+  return null;
+}
+
 export function getShow(id: number | string) {
   return get<Show>(
     `/shows/${id}?embed[]=cast&embed[]=crew&embed[]=seasons&embed[]=nextepisode&embed[]=previousepisode`

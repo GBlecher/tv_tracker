@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
@@ -102,6 +103,17 @@ export default function ProfileScreen() {
             Wikipedia
           </Text>
         </Text>
+        {/* TMDB asks for its logo and this exact notice. */}
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="TMDB"
+          style={styles.tmdb}
+          onPress={() => WebBrowser.openBrowserAsync('https://www.themoviedb.org')}>
+          <Image source={{ uri: TMDB_LOGO }} style={styles.tmdbLogo} contentFit="contain" />
+          <Text style={[styles.muted, { textAlign: 'center' }]}>
+            Show suggestions: This product uses the TMDB API but is not endorsed or certified by TMDB.
+          </Text>
+        </Pressable>
       </View>
     </ScrollView>
   );
@@ -125,7 +137,12 @@ function Stat({ value, label }: { value: number; label: string }) {
   );
 }
 
+const TMDB_LOGO =
+  'https://www.themoviedb.org/assets/v4/logos/v2/blue_short-8e7b30f73a4020692ccca9c88bafe5dcb6f8a62a4c6bc55cd9ba82bb2cd95f6c.svg';
+
 const styles = StyleSheet.create({
+  tmdb: { alignItems: 'center', gap: 6 },
+  tmdbLogo: { width: 90, height: 14 },
   timeCard: {
     margin: 16,
     padding: 20,

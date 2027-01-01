@@ -5,9 +5,11 @@ import { PosterCard, SectionHeader } from '@/components/ui';
 import { colors } from '@/constants/theme';
 import { getRelatedShows } from '@/lib/related';
 import { servicesOf } from '@/lib/services';
+import { getSimilarShows } from '@/lib/similar';
 import type { Show } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
 import { yearRange } from '@/lib/utils';
+import { useTracker } from '@/store/tracker';
 
 /** Spin-offs and sister shows, then remakes. Takes no space when there are none. */
 export function RelatedShows({ show }: { show: Show }) {
@@ -18,6 +20,13 @@ export function RelatedShows({ show }: { show: Show }) {
       <ShowRail title="Remakes & other versions" note="Same title or idea, but a separate story." shows={data?.remakes ?? []} />
     </>
   );
+}
+
+/** Other shows to try, leaving out the ones already followed. Takes no space when there are none. */
+export function SimilarShows({ show }: { show: Show }) {
+  const { isFollowing } = useTracker();
+  const { data } = useAsync(() => getSimilarShows(show, isFollowing), [show.id]);
+  return <ShowRail title="You might also like" note={`Popular with people who like ${show.name}.`} shows={data ?? []} />;
 }
 
 function ShowRail({ title, note, shows }: { title: string; note?: string; shows: Show[] }) {

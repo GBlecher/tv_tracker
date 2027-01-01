@@ -9,10 +9,11 @@ npm install
 npx expo start        # press a (Android), i (iOS), w (web) — or scan the QR code with Expo Go
 ```
 
-## Data sources (free, no API keys)
+## Data sources (free)
 
 - **[TVmaze API](https://www.tvmaze.com/api)**: shows, seasons, episodes, cast/crew, and daily broadcast and streaming schedules. It's updated continuously, so new releases and premieres show up automatically. Data is CC BY-SA, and the app credits TVmaze on the Profile tab.
 - **[Wikipedia REST API](https://en.wikipedia.org/api/rest_v1/)**: actor and crew biographies.
+- **[TMDB API](https://developer.themoviedb.org/docs)**: the *You might also like* suggestions. It needs a free key (non-commercial use only) and is called from the `similar-shows` Supabase function, so the key never reaches the app. TMDB's logo and notice on the Profile tab are required.
 
 ## Features
 
@@ -28,6 +29,8 @@ Detail screens: **Show** (summary, seasons/episodes with watch toggles, cast & c
 **Where to watch:** every show carries a badge with its service (Hulu, Disney+, HBO Max, ...). Pick yours under *Profile → My streaming services* to highlight them, and use the chips on **Shows** and **Discover** to filter by one or all of them. Discover also filters by category, type, rating and status, and can hide shows you follow. Only streaming services are listed: TV networks are shown as the service that normally carries them (CBS → Paramount+, see `lib/services.ts`), and shows without a known one get no badge. This is not a per-country availability check. The choice is stored on the device only.
 
 A show with more than three seasons folds them into one row. Below the seasons, *Related series* lists spin-offs and sister shows, from a list of families in `lib/related.ts` based on TVmaze's relation pages (its API has no such data), plus shows with the same "Title: Subtitle" pattern.
+
+*You might also like* comes below that: up to 10 shows TMDB recommends for this one, without its related series and the shows you already follow. It shows only when you are signed in. To set it up, save a TMDB key as the `TMDB_API_KEY` secret under Supabase → Edge Functions → Secrets and run `supabase functions deploy similar-shows`.
 
 Remakes are listed separately from related series. Crossover episodes are tagged on *Shows* and in the season list, and the episode page links every part in watching order. Before an episode that depends on unwatched parts in other shows, a "Watch first" reminder lists them. They are found by shared "Part N" titles between related shows, by summaries that mention a crossover, and from the list in `lib/crossovers.ts`.
 
