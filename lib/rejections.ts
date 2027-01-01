@@ -5,6 +5,7 @@ import type { ListShow } from './tvmaze';
 
 /** What is needed to compare a show with the rejected ones. */
 type Comparable = Pick<ListShow, 'id' | 'name' | 'type' | 'genres' | 'premiered'>;
+type Rejected = Comparable & { only?: boolean };
 
 /** Which handpicked lists each title is on, by "title|year". */
 const listsByEntry = new Map<string, number[]>();
@@ -32,9 +33,10 @@ function likeness(a: Comparable, b: Comparable) {
 
 /**
  * How much less a show should be suggested: 1 is unchanged, and every rejected show like it pushes it
- * down further. One rejection never hides a whole category, several of the same kind do.
+ * down further. Shows hidden on their own don't count. One rejection never hides a whole category, several of the same kind do.
  */
-export function makeDamping(rejected: Comparable[]) {
+export function makeDamping(all: Rejected[]) {
+  const rejected = all.filter((r) => !r.only);
   const cache = new Map<number, number>();
   return (show: Comparable) => {
     if (rejected.length === 0) return 1;
@@ -48,7 +50,7 @@ export function makeDamping(rejected: Comparable[]) {
 }
 
 /** Takes the rejected shows out of an ordered list and moves similar ones down. */
-export function withoutRejected<T extends Comparable>(shows: T[], rejected: Comparable[], damping = makeDamping(rejected)): T[] {
+export function withoutRejected<T extends Comparable>(shows: T[], rejected: Rejected[], damping = makeDamping(rejected)): T[] {
   if (rejected.length === 0) return shows;
   const ids = new Set(rejected.map((r) => r.id));
   return shows

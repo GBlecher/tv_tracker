@@ -24,7 +24,8 @@ function confirm(title: string, message: string, onConfirm: () => void) {
 
 export default function ProfileScreen() {
   const { stats, reset } = useTracker();
-  const { rejected } = useNotForMe();
+  const { rejected, muted } = useNotForMe();
+  const hiddenCount = rejected.length + muted.length;
   const { progress } = useMyShows();
   const [showsOpen, setShowsOpen] = useState(false);
   const time = splitMinutes(stats.minutes);
@@ -82,8 +83,8 @@ export default function ProfileScreen() {
       <View style={{ padding: 16, gap: 12, marginTop: showsOpen ? 24 : 0 }}>
         <Button title="My streaming services" icon="play-circle-outline" variant="secondary" onPress={() => router.push('/services')} />
         <Button
-          title={rejected.length > 0 ? `Not for me (${rejected.length})` : 'Not for me'}
-          icon="thumbs-down-outline"
+          title={hiddenCount > 0 ? `Hidden suggestions (${hiddenCount})` : 'Hidden suggestions'}
+          icon="eye-off-outline"
           variant="secondary"
           onPress={() => router.push('/not-for-me')}
         />

@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -12,8 +12,6 @@ import { useNotForMe } from '@/store/notForMe';
 import { useTracker } from '@/store/tracker';
 
 const TOAST_MS = 7000;
-
-type Toast = { key: number; text: string; undo?: () => void };
 
 /**
  * Browsers turn the end of a touch into a click. The menu is already open under the finger by then, so
@@ -34,7 +32,9 @@ function ignoreNextRelease() {
   document.addEventListener('touchstart', stop, true);
 }
 
-const ShowMenuContext = createContext<((show: ListShow) => void) | null>(null);
+type Message = { text: string; undo?: () => void };
+
+const ShowMenuContext = createContext<{ open: (show: ListShow) => void; tell: (message: Message) => void } | null>(null);
 
 /** The menu that opens when a suggested show is held down, and the message with Undo that follows. */
 export function ShowMenuProvider({ children }: { children: ReactNode }) {
@@ -42,7 +42,7 @@ export function ShowMenuProvider({ children }: { children: ReactNode }) {
   const { isFollowing, follow } = useTracker();
   const { reject, restore } = useNotForMe();
   const [show, setShow] = useState<ListShow | null>(null);
-  const [toast, setToast] = useState<Toast | null>(null);
+  const [toast, setToast] = useState<Message | null>(null);
 
   const open = useCallback((s: ListShow) => {
     if (Platform.OS === 'web') {
@@ -60,9 +60,10 @@ export function ShowMenuProvider({ children }: { children: ReactNode }) {
   }, [toast]);
 
   const following = !!show && isFollowing(show.id);
+  const value = useMemo(() => ({ open, tell: setToast }), [open]);
 
   return (
-    <ShowMenuContext.Provider value={open}>
+    <ShowMenuContext.Provider value={value}>
       {children}
       {toast && (
         // Above the tab bar.
@@ -85,10 +86,9 @@ export function ShowMenuProvider({ children }: { children: ReactNode }) {
           </View>
         </View>
       )}
-      <Modal visible={!!show} transparent animationType="fade" onRequestClose={close}>
-        <Pressable style={styles.backdrop} onPress={close} aria-label="Close menu" />
+      <Sheet visible={!!show} onClose={close}>
         {show && (
-          <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>
+          <>
             <View style={styles.header}>
               <Poster image={show.image} width={48} />
               <View style={{ flex: 1, gap: 2 }}>
@@ -110,7 +110,17 @@ export function ShowMenuProvider({ children }: { children: ReactNode }) {
                   label="Add to my shows"
                   onPress={() => {
                     follow(show);
-                    setToast({ key: Date.now(), text: `${show.name} was added to your shows.` });
+                    setToast({ text: `${show.name} was added to your shows.` });
+                    close();
+                  }}
+                />
+                <MenuItem
+                  icon="eye-off-outline"
+                  label="Hide this show"
+                  hint="Only this one, nothing else changes"
+                  onPress={() => {
+                    reject(show, true);
+                    setToast({ text: `${show.name} won't be suggested again.`, undo: () => restore(show.id) });
                     close();
                   }}
                 />
@@ -121,7 +131,6 @@ export function ShowMenuProvider({ children }: { children: ReactNode }) {
                   onPress={() => {
                     reject(show);
                     setToast({
-                      key: Date.now(),
                       text: `${show.name} is hidden. You'll see fewer shows like it.`,
                       undo: () => restore(show.id),
                     });
@@ -138,14 +147,25 @@ export function ShowMenuProvider({ children }: { children: ReactNode }) {
                 close();
               }}
             />
-          </View>
+          </>
         )}
-      </Modal>
+      </Sheet>
     </ShowMenuContext.Provider>
   );
 }
 
-function MenuItem({
+/** A panel that slides over the bottom of the screen. */
+export function Sheet({ visible, onClose, children }: { visible: boolean; onClose: () => void; children: ReactNode }) {
+  const insets = useSafeAreaInsets();
+  return (
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+      <Pressable style={styles.backdrop} onPress={onClose} aria-label="Close menu" />
+      <View style={[styles.sheet, { paddingBottom: insets.bottom + 12 }]}>{children}</View>
+    </Modal>
+  );
+}
+
+export function MenuItem({
   icon,
   label,
   hint,
@@ -167,12 +187,17 @@ function MenuItem({
   );
 }
 
-/** Opens the menu for a show. */
-export function useShowMenu() {
-  const open = useContext(ShowMenuContext);
-  if (!open) throw new Error('useShowMenu must be used inside ShowMenuProvider');
-  return open;
+function useMenuContext() {
+  const ctx = useContext(ShowMenuContext);
+  if (!ctx) throw new Error('This must be used inside ShowMenuProvider');
+  return ctx;
 }
+
+/** Opens the menu for a show. */
+export const useShowMenu = () => useMenuContext().open;
+
+/** Shows a short message at the bottom of the screen, with Undo if it can be taken back. */
+export const useMessage = () => useMenuContext().tell;
 
 const noOutline = Platform.select({ web: { outlineStyle: 'none' } as unknown as ViewStyle, default: {} });
 
@@ -182,6 +207,7 @@ const styles = StyleSheet.create({
   sheet: {
     width: '100%',
     maxWidth: 600,
+    maxHeight: '80%',
     alignSelf: 'center',
     padding: 12,
     borderTopLeftRadius: radius.lg,

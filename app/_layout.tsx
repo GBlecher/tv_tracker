@@ -72,7 +72,7 @@ export default function RootLayout() {
                       <Stack.Screen name="person/[id]" options={{ title: '' }} />
                       <Stack.Screen name="account" options={{ title: 'Account & backup' }} />
                       <Stack.Screen name="services" options={{ title: 'My streaming services' }} />
-                      <Stack.Screen name="not-for-me" options={{ title: 'Not for me' }} />
+                      <Stack.Screen name="not-for-me" options={{ title: 'Hidden suggestions' }} />
                     </Stack>
                   </ThemeProvider>
                 </ShowMenuProvider>

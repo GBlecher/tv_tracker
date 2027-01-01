@@ -1,54 +1,109 @@
 import { Link } from 'expo-router';
-import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { EmptyState, Poster } from '@/components/ui';
+import { EmptyState, Poster, SectionHeader } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { yearRange } from '@/lib/utils';
-import { useNotForMe } from '@/store/notForMe';
+import { useNotForMe, type RejectedShow } from '@/store/notForMe';
+import { useTracker } from '@/store/tracker';
 
-/** The shows marked "Not for me", where each can be taken off the list again. */
-export default function NotForMeScreen() {
-  const { rejected, restore } = useNotForMe();
+/** Everything the user took out of their suggestions, where each can be brought back. */
+export default function HiddenSuggestionsScreen() {
+  const { rejected, restore, muted, unmute } = useNotForMe();
+  const { shows } = useTracker();
+  const disliked = rejected.filter((s) => !s.only);
+  const hidden = rejected.filter((s) => s.only);
+
+  if (rejected.length === 0 && muted.length === 0)
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <EmptyState
+          icon="eye-outline"
+          title="Nothing hidden"
+          message="On Discover, hold down a show to hide it, or tap ••• beside “Because you watch” to change that row."
+        />
+      </View>
+    );
+
+  const rejectedRow = (s: RejectedShow) => (
+    <Row key={s.id} id={s.id} name={s.name} image={s.image} meta={describe(s)} onRemove={() => restore(s.id)} />
+  );
   return (
-    <FlatList
-      style={{ backgroundColor: colors.bg }}
-      contentContainerStyle={{ paddingBottom: 40, flexGrow: 1 }}
-      data={rejected}
-      keyExtractor={(s) => String(s.id)}
-      ListHeaderComponent={
-        rejected.length > 0 ? (
-          <Text style={styles.intro}>
-            These shows are hidden from your suggestions, and you see fewer like them. Remove one to have it suggested again.
-          </Text>
-        ) : undefined
-      }
-      ListEmptyComponent={
-        <EmptyState icon="thumbs-down-outline" title="Nothing here" message="On Discover, hold down a show and choose “Not for me” to see fewer like it." />
-      }
-      renderItem={({ item }) => (
-        <View style={styles.row}>
-          <Link href={`/show/${item.id}`} asChild>
-            <Pressable style={styles.show}>
-              <Poster image={item.image} width={48} />
-              <View style={{ flex: 1, gap: 2 }}>
-                <Text style={styles.name} numberOfLines={2}>
-                  {item.name}
-                </Text>
-                <Text style={styles.meta}>{[yearRange(item), item.genres.slice(0, 2).join(', ')].filter(Boolean).join(' · ')}</Text>
-              </View>
-            </Pressable>
-          </Link>
-          <Pressable role="button" aria-label={`Remove ${item.name} from Not for me`} hitSlop={8} onPress={() => restore(item.id)} style={styles.remove}>
-            <Text style={styles.removeText}>Remove</Text>
-          </Pressable>
-        </View>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
+      {disliked.length > 0 && (
+        <>
+          <SectionHeader title="Not for me" />
+          <Text style={styles.note}>Hidden, and you see fewer shows like them.</Text>
+          {disliked.map(rejectedRow)}
+        </>
       )}
-    />
+      {hidden.length > 0 && (
+        <>
+          <SectionHeader title="Hidden shows" />
+          <Text style={styles.note}>Only these are hidden. Similar shows aren&apos;t affected.</Text>
+          {hidden.map(rejectedRow)}
+        </>
+      )}
+      {muted.length > 0 && (
+        <>
+          <SectionHeader title="No suggestions from" />
+          <Text style={styles.note}>These are still in your shows. They just don&apos;t bring suggestions.</Text>
+          {muted.map((s) => {
+            const instead = s.replacedBy === undefined ? undefined : shows[s.replacedBy]?.name;
+            return (
+              <Row
+                key={s.id}
+                id={s.id}
+                name={s.name}
+                image={shows[s.id]?.image ?? null}
+                meta={instead && `Switched for ${instead}`}
+                onRemove={() => unmute(s.id)}
+              />
+            );
+          })}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+const describe = (s: RejectedShow) => [yearRange(s), s.genres.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
+
+function Row({
+  id,
+  name,
+  image,
+  meta,
+  onRemove,
+}: {
+  id: number;
+  name: string;
+  image: RejectedShow['image'];
+  meta?: string;
+  onRemove: () => void;
+}) {
+  return (
+    <View style={styles.row}>
+      <Link href={`/show/${id}`} asChild>
+        <Pressable style={styles.show}>
+          <Poster image={image} width={48} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.name} numberOfLines={2}>
+              {name}
+            </Text>
+            {!!meta && <Text style={styles.meta}>{meta}</Text>}
+          </View>
+        </Pressable>
+      </Link>
+      <Pressable role="button" aria-label={`Bring back ${name}`} hitSlop={8} onPress={onRemove} style={styles.remove}>
+        <Text style={styles.removeText}>Bring back</Text>
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  intro: { color: colors.muted, fontSize: 14, lineHeight: 20, padding: 16 },
+  note: { color: colors.muted, fontSize: 14, lineHeight: 20, paddingHorizontal: 16, marginTop: -6, marginBottom: 12 },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
