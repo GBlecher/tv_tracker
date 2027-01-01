@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useMarkMovie, useMovieActions, useMovieMenu } from '@/components/MovieMenu';
 import { SaveMovie } from '@/components/SaveMovie';
+import { useHoldMovie } from '@/components/StillWatching';
 import { Chip, holdable, Poster, WatchToggle } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { isReleased } from '@/lib/movies';
@@ -61,12 +62,14 @@ function WorldRow({
   showSeries: boolean;
   onMark: () => void;
 }) {
-  const { isWatched } = useMovies();
+  const { isWatched, get } = useMovies();
+  const hold = useHoldMovie();
   const { setWatched } = useMovieActions();
   const { isFollowing, watchedCountForShow } = useTracker();
   const openMenu = useMovieMenu();
   const isMovie = item.kind === 'movie';
   const watched = isMovie && isWatched(item.id);
+  const watching = isMovie && !!get(item.id)?.watchingAt;
   const when = !item.date
     ? 'No date yet'
     : isReleased(item)
@@ -75,6 +78,7 @@ function WorldRow({
   const count = isMovie ? 0 : watchedCountForShow(item.id);
   const details = [
     when,
+    watching && 'Still watching',
     !isMovie && 'TV series',
     showSeries && isMovie && item.series,
     !isMovie && (count > 0 ? `${count} watched` : isFollowing(item.id) && 'In my shows'),
@@ -99,11 +103,16 @@ function WorldRow({
           {info}
         </Link>
       )}
-      {isMovie && !watched && <SaveMovie movie={item.movie!} style={styles.save} />}
+      {isMovie && !watched && !watching && <SaveMovie movie={item.movie!} style={styles.save} />}
       {isMovie ? (
         isReleased(item) && (
-          <View accessible={false} aria-label={watched ? `${item.title}: watched` : `Mark ${item.title} as watched`}>
-            <WatchToggle watched={watched} onPress={() => (watched ? setWatched(item.movie!, false) : onMark())} />
+          <View accessible={false} aria-label={watched ? `${item.title}: watched` : watching ? `${item.title}: still watching` : `Mark ${item.title} as watched`}>
+            <WatchToggle
+              watched={watched}
+              watching={watching}
+              onPress={() => (watched ? setWatched(item.movie!, false) : onMark())}
+              onLongPress={(event) => hold(event, item.movie!)}
+            />
           </View>
         )
       ) : (

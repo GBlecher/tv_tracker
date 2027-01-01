@@ -3,6 +3,8 @@ import type { Show } from './tvmaze';
 export type ShowLike = Pick<Show, 'id' | 'name' | 'image' | 'status' | 'runtime' | 'averageRuntime'>;
 export type TrackedShow = ShowLike & { addedAt: number };
 export type WatchedEpisode = { showId: number; runtime: number; at: number };
+/** An episode the user has started. `off` once it was finished or taken back, kept so other devices hear about it. */
+export type StartedEpisode = { showId: number; at: number; off?: true };
 
 /**
  * Everything the app stores about the user. `removed` keeps a timestamp for every show/episode the
@@ -11,10 +13,12 @@ export type WatchedEpisode = { showId: number; runtime: number; at: number };
 export interface TrackerData {
   shows: Record<number, TrackedShow>;
   watched: Record<number, WatchedEpisode>;
+  /** Never counts as watched, and a watched episode is never in here as started. */
+  started: Record<number, StartedEpisode>;
   removed: { shows: Record<number, number>; watched: Record<number, number> };
 }
 
-export const emptyData = (): TrackerData => ({ shows: {}, watched: {}, removed: { shows: {}, watched: {} } });
+export const emptyData = (): TrackerData => ({ shows: {}, watched: {}, started: {}, removed: { shows: {}, watched: {} } });
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
@@ -43,6 +47,14 @@ export function normalizeData(input: unknown): TrackerData {
       const id = Number(k);
       if (!Number.isInteger(id) || !isObj(v) || typeof v.showId !== 'number') continue;
       out.watched[id] = { showId: v.showId, runtime: num(v.runtime), at: num(v.at) };
+    }
+  }
+  // Missing in data from before this existed.
+  if (isObj(input.started)) {
+    for (const [k, v] of Object.entries(input.started)) {
+      const id = Number(k);
+      if (!Number.isInteger(id) || !isObj(v) || typeof v.showId !== 'number') continue;
+      out.started[id] = { showId: v.showId, at: num(v.at), ...(v.off === true && { off: true as const }) };
     }
   }
   const removed = isObj(input.removed) ? input.removed : {};
@@ -84,6 +96,15 @@ export function mergeData(a: TrackerData, b: TrackerData): TrackerData {
     const removedAt = Math.max(a.removed.watched[id] ?? 0, b.removed.watched[id] ?? 0);
     if (entry && entry.at > removedAt) out.watched[id] = entry;
     else if (removedAt) out.removed.watched[id] = removedAt;
+  }
+
+  for (const k of new Set([...Object.keys(a.started), ...Object.keys(b.started)])) {
+    const id = Number(k);
+    const sa = a.started[id];
+    const sb = b.started[id];
+    const entry = !sa ? sb : !sb ? sa : sa.at !== sb.at ? (sa.at > sb.at ? sa : sb) : sa.off ? sa : sb;
+    // Finished on the other device.
+    out.started[id] = out.watched[id] && !entry.off ? { ...entry, off: true } : entry;
   }
 
   return out;

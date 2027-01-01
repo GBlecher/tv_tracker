@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CrossoverCard, WatchFirst } from '@/components/Crossover';
 import { PersonRow } from '@/components/PersonRow';
+import { useStillWatching } from '@/components/StillWatching';
 import { Button, Dropdown, ErrorView, Loading, Poster } from '@/components/ui';
 import { useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
@@ -16,7 +17,8 @@ import { useTracker } from '@/store/tracker';
 
 export default function EpisodeScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { isWatched } = useTracker();
+  const { isWatched, isWatching } = useTracker();
+  const { set: setStillWatching } = useStillWatching();
   const markWatched = useMarkWatched();
   const unmarkWatched = useUnmarkWatched();
   const { data, error, loading, reload } = useAsync(async () => {
@@ -38,6 +40,7 @@ export default function EpisodeScreen() {
   const show = e.show!;
   const aired = hasAired(e);
   const watched = isWatched(e.id);
+  const watching = isWatching(e.id);
   const guests = e._embedded?.guestcast ?? [];
   const crew = (e._embedded?.guestcrew ?? []).filter((c) => ['Director', 'Writer', 'Written by', 'Teleplay by', 'Story by'].includes(c.type));
   const when = [
@@ -82,6 +85,7 @@ export default function EpisodeScreen() {
         {crossovers && !watched && <WatchFirst parts={watchFirst(e, prev, crossovers, isWatched)} />}
 
         {aired ? (
+          <>
           <Button
             title={watched ? 'Watched' : 'Mark as watched'}
             icon={watched ? 'checkmark-circle' : 'checkmark-circle-outline'}
@@ -89,6 +93,15 @@ export default function EpisodeScreen() {
             onPress={() => (watched ? unmarkWatched(show, e) : markWatched(show, e))}
             style={{ marginTop: 8 }}
           />
+          {!watched && (
+            <Button
+              title={watching ? 'Still watching' : "I'm still watching it"}
+              icon={watching ? 'contrast' : 'ellipse-outline'}
+              variant="secondary"
+              onPress={() => setStillWatching(show, e, !watching)}
+            />
+          )}
+          </>
         ) : (
           <View style={styles.notice}>
             <Ionicons name="hourglass-outline" size={18} color={colors.accent} />

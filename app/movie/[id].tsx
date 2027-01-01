@@ -44,6 +44,7 @@ function Hero({ movie, earlier }: { movie: Movie; earlier: MovieBrief[] }) {
   const actions = useMovieActions();
   const saved = get(movie.id);
   const watched = !!saved?.watchedAt;
+  const watching = !!saved?.watchingAt;
   const poster = moviePoster(movie.poster);
   const where = whereToWatch(movie);
 
@@ -88,7 +89,7 @@ function Hero({ movie, earlier }: { movie: Movie; earlier: MovieBrief[] }) {
         )}
         <View style={styles.actions}>
           <Button
-            title={watched ? 'In my movies' : saved ? 'Saved for later' : 'Watch later'}
+            title={watched || watching ? 'In my movies' : saved ? 'Saved for later' : 'Watch later'}
             icon={saved ? 'bookmark' : 'bookmark-outline'}
             variant="secondary"
             style={styles.action}
@@ -104,6 +105,14 @@ function Hero({ movie, earlier }: { movie: Movie; earlier: MovieBrief[] }) {
             />
           )}
         </View>
+        {!watched && (watching || isReleased(movie)) && (
+          <Button
+            title={watching ? 'Still watching' : "I'm still watching it"}
+            icon={watching ? 'contrast' : 'ellipse-outline'}
+            variant="secondary"
+            onPress={() => actions.setWatching(movie, !watching)}
+          />
+        )}
         <Button
           title="Watch trailer"
           icon="logo-youtube"

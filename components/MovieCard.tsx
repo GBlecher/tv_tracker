@@ -23,6 +23,7 @@ export function MovieCard({
   const openMenu = useMovieMenu();
   const { get } = useMovies();
   const watched = !!get(movie.id)?.watchedAt;
+  const watching = !!get(movie.id)?.watchingAt;
   const date = movie.date && !isReleased(movie) ? formatDate(movie.date, { day: 'numeric', month: 'short', year: 'numeric' }) : movieYear(movie);
   return (
     <View style={{ width }}>
@@ -33,10 +34,10 @@ export function MovieCard({
         image={moviePoster(movie.poster)}
         subtitle={subtitle ?? date}
         width={width}
-        mark={watched ? 'watched' : undefined}
+        mark={watched ? 'watched' : watching ? 'watching' : undefined}
         onLongPress={() => openMenu(movie)}
       />
-      {!watched && !own && (
+      {!watched && !watching && !own && (
         // Next to the link rather than inside it, so saving doesn't open the movie.
         <View style={styles.corner} pointerEvents="box-none">
           <View style={styles.disc} />

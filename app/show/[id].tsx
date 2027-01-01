@@ -13,7 +13,8 @@ import { useRemoveShow } from '@/components/ShowMenu';
 import { RelatedShows, SimilarShows } from '@/components/RelatedShows';
 import { SwitchView } from '@/components/SwitchView';
 import { Button, Dropdown, ErrorView, Loading, Poster, ProgressBar, Segmented, WatchToggle } from '@/components/ui';
-import { useMarkNow, useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
+import { useStillWatching } from '@/components/StillWatching';
+import { useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
 import { getCrossovers, watchFirst } from '@/lib/crossovers';
 import { servicesOf } from '@/lib/services';
@@ -147,8 +148,8 @@ function Hero({ show, episodes }: { show: Show; episodes: Episode[] }) {
 const MAX_LOOSE_SEASONS = 3;
 
 function Seasons({ show, episodes }: { show: Show; episodes: Episode[] }) {
-  const { isWatched } = useTracker();
-  const markNow = useMarkNow();
+  const { isWatched, isWatching } = useTracker();
+  const { hold } = useStillWatching();
   const markWatched = useMarkWatched();
   const unmarkWatched = useUnmarkWatched();
   const seasons = useMemo(() => {
@@ -187,7 +188,7 @@ function Seasons({ show, episodes }: { show: Show; episodes: Episode[] }) {
           </View>
         </Pressable>
       )}
-      {showList && <Text style={styles.hint}>Tip: long-press a checkmark to mark every episode up to that one.</Text>}
+      {showList && <Text style={styles.hint}>Tap a check when you&apos;ve watched an episode. Hold it down if you&apos;re still watching.</Text>}
       {showList && seasons.map(([num, eps]) => {
         const aired = eps.filter((e) => hasAired(e));
         const watched = aired.filter((e) => isWatched(e.id)).length;
@@ -221,6 +222,7 @@ function Seasons({ show, episodes }: { show: Show; episodes: Episode[] }) {
               eps.map((e) => {
                 const isAired = hasAired(e);
                 const w = isWatched(e.id);
+                const half = isWatching(e.id);
                 return (
                   <View key={e.id} style={styles.episode}>
                     <Link href={`/episode/${e.id}`} asChild>
@@ -234,6 +236,7 @@ function Seasons({ show, episodes }: { show: Show; episodes: Episode[] }) {
                           <Text style={styles.meta}>
                             {isAired ? formatEpDate(e) : `Airs ${formatEpDate(e)}`}
                           </Text>
+                          {half && <Text style={styles.half}>Still watching</Text>}
                           <CrossoverTag parts={crossovers?.[e.id]} episodeId={e.id} />
                           {crossovers && !w && (
                             <WatchFirstTag parts={watchFirst(e, episodes[episodes.indexOf(e) - 1], crossovers, isWatched)} />
@@ -243,9 +246,10 @@ function Seasons({ show, episodes }: { show: Show; episodes: Episode[] }) {
                     </Link>
                     <WatchToggle
                       watched={w}
+                      watching={half}
                       disabled={!isAired}
                       onPress={() => (w ? unmarkWatched(show, e, episodes) : markWatched(show, e, episodes))}
-                      onLongPress={() => markNow(show, episodes.slice(0, episodes.indexOf(e) + 1).filter((x) => hasAired(x)))}
+                      onLongPress={(event) => hold(event, show, e)}
                     />
                   </View>
                 );
@@ -393,6 +397,7 @@ const styles = StyleSheet.create({
   },
   epCode: { color: colors.accent, fontWeight: '700', fontSize: 12 },
   epName: { color: colors.text, fontWeight: '600', fontSize: 15 },
+  half: { color: colors.accent, fontSize: 12, fontWeight: '700' },
   body: { color: colors.text, fontSize: 15, lineHeight: 22 },
   infoCard: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 14, gap: 10 },
   infoRow: { flexDirection: 'row', gap: 12 },

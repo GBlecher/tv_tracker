@@ -18,6 +18,12 @@ interface TrackerValue {
   isWatched: (episodeId: number) => boolean;
   follow: (show: ShowLike) => void;
   unfollow: (showId: number) => void;
+  /** Started, but not finished. */
+  isWatching: (episodeId: number) => boolean;
+  /** When each of those was marked. */
+  watching: Record<number, number>;
+  /** Starting an episode also adds the show to the list. Takes away a check it had. */
+  setWatching: (show: ShowLike, episodeIds: number[], watching: boolean) => void;
   setWatched: (show: ShowLike, episodes: Pick<Episode, 'id' | 'runtime'>[], watched: boolean) => void;
   watchedCountForShow: (showId: number) => number;
   stats: { shows: number; episodes: number; minutes: number };
@@ -31,6 +37,13 @@ const TrackerContext = createContext<TrackerValue | null>(null);
 // Strictly increasing timestamps so an add and a remove in the same millisecond still have an order.
 let lastStamp = 0;
 const stamp = () => (lastStamp = Math.max(Date.now(), lastStamp + 1));
+
+/** Takes the started mark off these episodes. */
+function stopped(started: TrackerData['started'], ids: number[]): TrackerData['started'] {
+  const on = ids.filter((id) => started[id] && !started[id].off);
+  if (on.length === 0) return started;
+  return { ...started, ...Object.fromEntries(on.map((id) => [id, { ...started[id], at: stamp(), off: true as const }])) };
+}
 
 const toTracked = (show: ShowLike): TrackedShow => ({
   id: show.id,
@@ -74,7 +87,8 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
         if (w.showId !== showId) watched[Number(id)] = w;
         else removed.watched[Number(id)] = at;
       }
-      return { shows, watched, removed };
+      const ids = Object.keys(s.started).map(Number).filter((id) => s.started[id].showId === showId);
+      return { shows, watched, started: stopped(s.started, ids), removed };
     });
   }, []);
 
@@ -97,11 +111,30 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
         }
         // Like TV Time, watching an episode automatically adds the show to your list.
         const shows = value && !s.shows[show.id] ? { ...s.shows, [show.id]: toTracked(show) } : s.shows;
-        return { shows, watched, removed: { ...s.removed, watched: removedWatched } };
+        const started = stopped(s.started, episodes.map((e) => e.id));
+        return { shows, watched, started, removed: { ...s.removed, watched: removedWatched } };
       });
     },
     []
   );
+
+  const setWatching = useCallback((show: ShowLike, episodeIds: number[], value: boolean) => {
+    setState((s) => {
+      if (!value) return { ...s, started: stopped(s.started, episodeIds) };
+      const watched = { ...s.watched };
+      const removedWatched = { ...s.removed.watched };
+      const started = { ...s.started };
+      for (const id of episodeIds) {
+        if (watched[id]) {
+          delete watched[id];
+          removedWatched[id] = stamp();
+        }
+        started[id] = { showId: show.id, at: stamp() };
+      }
+      const shows = s.shows[show.id] ? s.shows : { ...s.shows, [show.id]: toTracked(show) };
+      return { shows, watched, started, removed: { ...s.removed, watched: removedWatched } };
+    });
+  }, []);
 
   const reset = useCallback(() => {
     setState((s) => {
@@ -109,7 +142,7 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
       const removed = { shows: { ...s.removed.shows }, watched: { ...s.removed.watched } };
       for (const id of Object.keys(s.shows)) removed.shows[Number(id)] = at;
       for (const id of Object.keys(s.watched)) removed.watched[Number(id)] = at;
-      return { shows: {}, watched: {}, removed };
+      return { shows: {}, watched: {}, started: stopped(s.started, Object.keys(s.started).map(Number)), removed };
     });
   }, []);
 
@@ -119,6 +152,8 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<TrackerValue>(() => {
     const watchedList = Object.values(state.watched);
+    const watching: Record<number, number> = {};
+    for (const [id, e] of Object.entries(state.started)) if (!e.off && !state.watched[Number(id)]) watching[Number(id)] = e.at;
     const perShow = new Map<number, number>();
     for (const w of watchedList) perShow.set(w.showId, (perShow.get(w.showId) ?? 0) + 1);
     return {
@@ -128,8 +163,11 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
       ready,
       isFollowing: (id) => !!state.shows[id],
       isWatched: (id) => !!state.watched[id],
+      isWatching: (id) => id in watching,
+      watching,
       follow,
       unfollow,
+      setWatching,
       setWatched,
       watchedCountForShow: (id) => perShow.get(id) ?? 0,
       stats: {
@@ -140,7 +178,7 @@ export function TrackerProvider({ children }: { children: ReactNode }) {
       reset,
       mergeIn,
     };
-  }, [state, ready, follow, unfollow, setWatched, reset, mergeIn]);
+  }, [state, ready, follow, unfollow, setWatching, setWatched, reset, mergeIn]);
 
   return <TrackerContext.Provider value={value}>{children}</TrackerContext.Provider>;
 }
