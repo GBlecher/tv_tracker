@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AllShows } from '@/components/AllShows';
+import { CollapsingBar, useCollapse } from '@/components/CollapsingBar';
 import { DiscoverFilterBar, NoMatches, useDiscoverFilters, type DiscoverFilterState } from '@/components/DiscoverFilters';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { RowMenu } from '@/components/RowMenu';
@@ -86,8 +87,11 @@ export default function DiscoverScreen() {
     return () => clearTimeout(t);
   }, [query]);
 
-  return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+  const bar = (
+    <>
+      <Text role="heading" aria-level={1} style={styles.title}>
+        Discover
+      </Text>
       <View style={styles.searchBox}>
         <Ionicons name="search" size={18} color={colors.muted} />
         <TextInput
@@ -107,25 +111,28 @@ export default function DiscoverScreen() {
         )}
       </View>
       {debounced ? (
-        <SearchResults query={debounced} filters={filters} />
+        <View style={{ height: 12 }} />
       ) : (
-        <>
-          <Segmented
-            value={tab}
-            onChange={setTab}
-            options={[
-              { value: 'you', label: 'For you' },
-              { value: 'all', label: 'All shows' },
-            ]}
-          />
-          {tab === 'you' ? <ForYou filters={filters} /> : <AllShows />}
-        </>
+        <Segmented
+          value={tab}
+          onChange={setTab}
+          options={[
+            { value: 'you', label: 'For you' },
+            { value: 'all', label: 'All shows' },
+          ]}
+        />
       )}
-    </View>
+    </>
+  );
+  return (
+    <CollapsingBar bar={bar}>
+      {debounced ? <SearchResults query={debounced} filters={filters} /> : tab === 'you' ? <ForYou filters={filters} /> : <AllShows />}
+    </CollapsingBar>
   );
 }
 
 function SearchResults({ query, filters }: { query: string; filters: DiscoverFilterState }) {
+  const bar = useCollapse();
   const { data, error, loading, reload } = useAsync(
     async () => {
       const [shows, people] = await Promise.all([searchShows(query), searchPeople(query).catch(() => [])]);
@@ -146,7 +153,8 @@ function SearchResults({ query, filters }: { query: string; filters: DiscoverFil
       data={shows}
       keyExtractor={(s) => String(s.id)}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingBottom: 32 }}
+      {...bar.scroll}
+      contentContainerStyle={{ paddingTop: bar.height, paddingBottom: 32 }}
       ListHeaderComponent={
         data.people.length > 0 ? (
           <View>
@@ -186,6 +194,7 @@ function SearchResults({ query, filters }: { query: string; filters: DiscoverFil
 function ForYou({ filters }: { filters: DiscoverFilterState }) {
   const { ready, isFollowing, shows: followed, watched, data: saved } = useTracker();
   const ids = useMemo(() => Object.keys(followed).map(Number), [followed]);
+  const bar = useCollapse();
   const loaded = useRef(false);
   // Without the suggestions (offline, or no show list set up) the page still shows what's on.
   const { data, error, loading, reload } = useAsync(
@@ -255,7 +264,9 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
     <PullToRefresh
       refreshing={loading}
       onRefresh={reload}
-      contentContainerStyle={{ paddingBottom: 32 }}
+      topInset={bar.height}
+      {...bar.scroll}
+      contentContainerStyle={{ paddingTop: bar.height, paddingBottom: 32 }}
       keyboardShouldPersistTaps="handled">
       {error && <Text style={styles.failed}>Couldn&apos;t refresh. Check your connection and pull down again.</Text>}
       <DiscoverFilterBar state={filters} shows={shows} />
@@ -370,6 +381,7 @@ function PremiereCard({ episode: e }: { episode: Episode }) {
 }
 
 const styles = StyleSheet.create({
+  title: { color: colors.text, fontSize: 22, fontWeight: '800', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12 },
   searchBox: {
     flexDirection: 'row',
     alignItems: 'center',

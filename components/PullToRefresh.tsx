@@ -11,17 +11,22 @@ const MAX = 110;
 // Long enough to see that something happened when the answer is instant.
 const MIN_VISIBLE = 600;
 
-type Props = ScrollViewProps & { refreshing: boolean; onRefresh: () => void };
+type Props = ScrollViewProps & {
+  refreshing: boolean;
+  onRefresh: () => void;
+  /** Height of a bar lying over the top of the list. */
+  topInset?: number;
+};
 
 /** A ScrollView that refreshes when pulled down, on phones and in the web app. */
 export function PullToRefresh(props: Props) {
   if (Platform.OS === 'web') return <WebPullToRefresh {...props} />;
-  const { refreshing, onRefresh, ...rest } = props;
-  return <ScrollView {...rest} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />} />;
+  const { refreshing, onRefresh, topInset, ...rest } = props;
+  return <ScrollView {...rest} refreshControl={<RefreshControl progressViewOffset={topInset} refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accent} />} />;
 }
 
 /** react-native-web has no RefreshControl, and an installed web app has no reload button either. */
-function WebPullToRefresh({ refreshing, onRefresh, style, ...rest }: Props) {
+function WebPullToRefresh({ refreshing, onRefresh, topInset = 0, style, ...rest }: Props) {
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const [pull, setPull] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -95,7 +100,7 @@ function WebPullToRefresh({ refreshing, onRefresh, style, ...rest }: Props) {
   const offset = held ? REST : pull;
   return (
     <View style={styles.frame}>
-      <View style={[styles.indicator, { opacity: Math.min(1, offset / REST) }]} aria-hidden={!held}>
+      <View style={[styles.indicator, { top: topInset, opacity: Math.min(1, offset / REST) }]} aria-hidden={!held}>
         {held ? (
           <ActivityIndicator color={colors.accent} accessibilityLabel="Refreshing" />
         ) : (
