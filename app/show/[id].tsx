@@ -11,6 +11,7 @@ import { FinishedBanner } from '@/components/Finished';
 import { PersonRow } from '@/components/PersonRow';
 import { useRemoveShow } from '@/components/ShowMenu';
 import { RelatedShows, SimilarShows } from '@/components/RelatedShows';
+import { SwitchView } from '@/components/SwitchView';
 import { Button, Dropdown, ErrorView, Loading, Poster, ProgressBar, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkNow, useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
@@ -37,7 +38,7 @@ export default function ShowScreen() {
   const { show, episodes } = data;
 
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 48 }}>
       <Stack.Screen options={{ title: show.name }} />
       <Hero show={show} episodes={episodes} />
       <Segmented
@@ -49,15 +50,17 @@ export default function ShowScreen() {
           { value: 'cast', label: 'Cast & Crew' },
         ]}
       />
-      {tab === 'episodes' && (
-        <>
-          <Seasons show={show} episodes={episodes} />
-          <RelatedShows show={show} />
-          <SimilarShows show={show} />
-        </>
-      )}
-      {tab === 'about' && <About show={show} />}
-      {tab === 'cast' && <Cast show={show} />}
+      <SwitchView id={tab} order={['episodes', 'about', 'cast']} inline>
+        {tab === 'episodes' && (
+          <>
+            <Seasons show={show} episodes={episodes} />
+            <RelatedShows show={show} />
+            <SimilarShows show={show} />
+          </>
+        )}
+        {tab === 'about' && <About show={show} />}
+        {tab === 'cast' && <Cast show={show} />}
+      </SwitchView>
     </ScrollView>
   );
 }

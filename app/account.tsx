@@ -30,7 +30,7 @@ const errMsg = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 export default function AccountScreen() {
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
       <SectionHeader title="Account & sync" />
       <SyncSection />
       {Platform.OS === 'web' && <RefreshSection />}

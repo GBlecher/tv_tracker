@@ -1,9 +1,10 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link } from 'expo-router';
-import { useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import { FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useMarkMovie, useMovieActions, useMovieMenu } from '@/components/MovieMenu';
+import { SwitchView } from '@/components/SwitchView';
 import { Chip, EmptyState, ErrorView, holdable, Loading, Poster, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
@@ -19,8 +20,10 @@ type Mode = 'mine' | 'all';
 
 export default function CalendarScreen() {
   const [mode, setMode] = useState<Mode>('mine');
+  // The switch answers at once; the page may take a moment to build.
+  const page = useDeferredValue(mode);
   return (
-    <View style={{ flex: 1 }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <Segmented
         value={mode}
         onChange={setMode}
@@ -29,7 +32,9 @@ export default function CalendarScreen() {
           { value: 'all', label: 'TV guide' },
         ]}
       />
-      {mode === 'mine' ? <MyCalendar /> : <TvGuide />}
+      <SwitchView id={page} order={['mine', 'all']}>
+        {page === 'mine' ? <MyCalendar /> : <TvGuide />}
+      </SwitchView>
     </View>
   );
 }
@@ -322,20 +327,10 @@ const styles = StyleSheet.create({
   dayHeader: {
     height: HEADER_H,
     justifyContent: 'center',
-    alignItems: 'flex-start',
     paddingHorizontal: 16,
+    backgroundColor: colors.bg,
   },
-  // A label of its own, because the days scroll under it.
-  dayHeaderText: {
-    overflow: 'hidden',
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: 999,
-    backgroundColor: colors.cardAlt,
-    color: colors.text,
-    fontWeight: '800',
-    fontSize: 15,
-  },
+  dayHeaderText: { color: colors.text, fontWeight: '800', fontSize: 15 },
   chips: { paddingHorizontal: 16, gap: 8, paddingBottom: 10 },
   row: {
     flexDirection: 'row',

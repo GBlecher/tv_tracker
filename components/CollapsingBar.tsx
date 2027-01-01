@@ -2,7 +2,7 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { Animated, Platform, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { BackdropPatch } from '@/components/Backdrop';
+import { colors } from '@/constants/theme';
 
 interface Collapse {
   /** Height of the bar: the room lists have to leave at the top. */
@@ -63,7 +63,6 @@ export function CollapsingBar({ bar, children }: { bar: ReactNode; children: Rea
           <Animated.View
             onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}
             style={[styles.bar, { transform: [{ translateY: shift }] }]}>
-            <BackdropPatch shift={shift} />
             {bar}
           </Animated.View>
         </View>
@@ -85,7 +84,7 @@ export function useCollapse() {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
+  screen: { flex: 1, backgroundColor: colors.bg },
   area: { flex: 1, overflow: 'hidden' },
-  bar: { position: 'absolute', top: 0, left: 0, right: 0 },
+  bar: { position: 'absolute', top: 0, left: 0, right: 0, backgroundColor: colors.bg },
 });

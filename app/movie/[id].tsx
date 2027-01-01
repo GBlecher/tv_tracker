@@ -27,7 +27,7 @@ export default function MovieScreen() {
   if (loading && movie?.id !== Number(id)) return <Loading />;
   if (error || !movie) return <MovieError error={error ?? new Error('Movie not found.')} onRetry={reload} />;
   return (
-    <ScrollView key={movie.id} contentContainerStyle={{ paddingBottom: 48 }}>
+    <ScrollView key={movie.id} style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 48 }}>
       <Stack.Screen options={{ title: movie.title }} />
       <Hero movie={movie} earlier={connections.earlier} />
       <Connections movie={movie} connections={connections} />

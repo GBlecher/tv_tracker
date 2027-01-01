@@ -41,7 +41,7 @@ export default function PersonScreen() {
   if (person.gender) facts.push(['person-outline', person.gender]);
 
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 16 }}>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ padding: 16, paddingBottom: 48, gap: 16 }}>
       <Stack.Screen options={{ title: person.name }} />
       <View style={{ flexDirection: 'row', gap: 16, alignItems: 'center' }}>
         <Poster image={person.image} width={120} rounded={radius.lg} icon="person" original />

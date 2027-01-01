@@ -73,7 +73,7 @@ export default function ShowsScreen() {
 
   if (stats.shows === 0) {
     return (
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <EmptyState
           icon="tv-outline"
           title="Your watch list is empty"
@@ -86,7 +86,7 @@ export default function ShowsScreen() {
 
   return (
     <ScrollView
-     
+      style={{ backgroundColor: colors.bg }}
       contentContainerStyle={{ paddingBottom: 32 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} tintColor={colors.accent} />}>
       <ServiceFilterBar {...filterBar} />

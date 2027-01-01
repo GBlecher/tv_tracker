@@ -31,7 +31,7 @@ export default function WorldScreen() {
   const movies = data.filter((i) => i.kind === 'movie' && isReleased(i));
   const seen = movies.filter((i) => isWatched(i.id)).length;
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 48 }}>
       <Stack.Screen options={{ title: world.name }} />
       <View style={styles.progress}>
         <Text style={styles.count}>

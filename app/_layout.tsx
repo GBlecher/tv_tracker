@@ -8,7 +8,6 @@ import 'react-native-reanimated';
 
 import { colors } from '@/constants/theme';
 import { MovieMenuProvider } from '@/components/MovieMenu';
-import { Backdrop } from '@/components/Backdrop';
 import { PreviewBanner } from '@/components/PreviewBanner';
 import { ShowMenuProvider } from '@/components/ShowMenu';
 import { WatchPromptProvider } from '@/components/WatchPrompt';
@@ -33,9 +32,8 @@ const theme = {
   colors: {
     ...DarkTheme.colors,
     primary: colors.accent,
-    // See-through, over the gradient of Backdrop.
-    background: 'transparent',
-    card: 'transparent',
+    background: colors.bg,
+    card: colors.bg,
     text: colors.text,
     border: colors.border,
   },
@@ -67,25 +65,23 @@ export default function RootLayout() {
                       <ThemeProvider value={theme}>
                         <StatusBar style="light" />
                         <PreviewBanner />
-                        <Backdrop>
-                          <Stack
-                            screenOptions={{
-                              headerStyle: { backgroundColor: 'transparent' },
-                              headerTintColor: colors.text,
-                              headerShadowVisible: false,
-                              headerBackButtonDisplayMode: 'minimal',
-                            }}>
-                            <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
-                            <Stack.Screen name="show/[id]" options={{ title: '' }} />
-                            <Stack.Screen name="episode/[id]" options={{ title: '' }} />
-                            <Stack.Screen name="person/[id]" options={{ title: '' }} />
-                            <Stack.Screen name="movie/[id]" options={{ title: '' }} />
-                            <Stack.Screen name="world/[key]" options={{ title: '' }} />
-                            <Stack.Screen name="account" options={{ title: 'Account & backup' }} />
-                            <Stack.Screen name="services" options={{ title: 'My streaming services' }} />
-                            <Stack.Screen name="not-for-me" options={{ title: 'Hidden suggestions' }} />
-                          </Stack>
-                        </Backdrop>
+                        <Stack
+                          screenOptions={{
+                            headerStyle: { backgroundColor: colors.bg },
+                            headerTintColor: colors.text,
+                            headerShadowVisible: false,
+                            headerBackButtonDisplayMode: 'minimal',
+                          }}>
+                          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
+                          <Stack.Screen name="show/[id]" options={{ title: '' }} />
+                          <Stack.Screen name="episode/[id]" options={{ title: '' }} />
+                          <Stack.Screen name="person/[id]" options={{ title: '' }} />
+                          <Stack.Screen name="movie/[id]" options={{ title: '' }} />
+                          <Stack.Screen name="world/[key]" options={{ title: '' }} />
+                          <Stack.Screen name="account" options={{ title: 'Account & backup' }} />
+                          <Stack.Screen name="services" options={{ title: 'My streaming services' }} />
+                          <Stack.Screen name="not-for-me" options={{ title: 'Hidden suggestions' }} />
+                        </Stack>
                       </ThemeProvider>
                     </MovieMenuProvider>
                   </MoviesProvider>

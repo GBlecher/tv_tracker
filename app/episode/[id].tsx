@@ -49,7 +49,7 @@ export default function EpisodeScreen() {
     .join(' · ');
 
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 48 }}>
       <Stack.Screen options={{ title: epCode(e) }} />
       <Poster image={e.image ?? show.image} width="100%" height={220} rounded={0} original icon="film-outline" />
 

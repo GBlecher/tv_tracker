@@ -3,7 +3,6 @@ import { Tabs } from 'expo-router';
 import type { ColorValue } from 'react-native';
 
 import { useClientOnlyValue } from '@/components/useClientOnlyValue';
-import { usePageStyle } from '@/components/Backdrop';
 import { colors } from '@/constants/theme';
 
 type IconName = keyof typeof Ionicons.glyphMap;
@@ -15,15 +14,13 @@ const icon =
   );
 
 export default function TabLayout() {
-  const pageStyle = usePageStyle();
   return (
     <Tabs
       screenOptions={{
-        sceneStyle: pageStyle,
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: { backgroundColor: 'transparent', borderTopColor: colors.border },
-        headerStyle: { backgroundColor: 'transparent' },
+        tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.border },
+        headerStyle: { backgroundColor: colors.bg },
         headerTintColor: colors.text,
         headerTitleStyle: { fontWeight: '800', fontSize: 22 },
         headerTitleAlign: 'left',

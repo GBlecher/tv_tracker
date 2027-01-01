@@ -34,7 +34,7 @@ export default function ProfileScreen() {
   const completed = progress.filter((p) => p.aired.length > 0 && p.watchedCount === p.aired.length).length;
 
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
       <View style={styles.timeCard}>
         <Text style={styles.timeLabel}>TV TIME</Text>
         <View style={styles.timeRow}>

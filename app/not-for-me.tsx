@@ -16,7 +16,7 @@ export default function HiddenSuggestionsScreen() {
 
   if (rejected.length === 0 && muted.length === 0)
     return (
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
         <EmptyState
           icon="eye-outline"
           title="Nothing hidden"
@@ -29,7 +29,7 @@ export default function HiddenSuggestionsScreen() {
     <Row key={s.id} id={s.id} name={s.name} image={s.image} meta={describe(s)} onRemove={() => restore(s.id)} />
   );
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
       {disliked.length > 0 && (
         <>
           <SectionHeader title="Not for me" />

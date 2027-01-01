@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link, router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AllShows } from '@/components/AllShows';
@@ -11,6 +11,7 @@ import { PullToRefresh } from '@/components/PullToRefresh';
 import { RowMenu } from '@/components/RowMenu';
 import { ShowCard } from '@/components/ShowCard';
 import { ShowRow } from '@/components/ShowRow';
+import { SwitchView } from '@/components/SwitchView';
 import { Chip, EmptyState, ErrorView, Loading, Poster, SectionHeader, Segmented } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { arrange, loadTaste, rankSources } from '@/lib/taste';
@@ -77,6 +78,8 @@ async function loadDiscover() {
   return { trending, justPremiered, comingSoon, tonight, streaming };
 }
 
+const PAGES = ['you', 'all', 'movies'] as const;
+
 export default function DiscoverScreen() {
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -84,6 +87,8 @@ export default function DiscoverScreen() {
   const [kind, setKind] = useState<'tv' | 'movies'>('tv');
   const [tab, setTab] = useState<'you' | 'all'>('you');
   const filters = useDiscoverFilters();
+  // The switch answers at once; the page may take a moment to build.
+  const shown = useDeferredValue(kind === 'movies' ? 'movies' : tab);
 
   // The Movies tab opens this page on its movies.
   useEffect(() => {
@@ -137,7 +142,7 @@ export default function DiscoverScreen() {
     </>
   );
   const page =
-    kind === 'movies' ? (
+    shown === 'movies' ? (
       debounced ? (
         <MovieResults query={debounced} />
       ) : (
@@ -145,12 +150,18 @@ export default function DiscoverScreen() {
       )
     ) : debounced ? (
       <SearchResults query={debounced} filters={filters} />
-    ) : tab === 'you' ? (
+    ) : shown === 'you' ? (
       <ForYou filters={filters} />
     ) : (
       <AllShows />
     );
-  return <CollapsingBar bar={bar}>{page}</CollapsingBar>;
+  return (
+    <CollapsingBar bar={bar}>
+      <SwitchView id={shown} order={PAGES}>
+        {page}
+      </SwitchView>
+    </CollapsingBar>
+  );
 }
 
 function SearchResults({ query, filters }: { query: string; filters: DiscoverFilterState }) {
