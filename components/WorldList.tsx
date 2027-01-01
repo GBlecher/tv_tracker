@@ -2,8 +2,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { useMovieMenu } from '@/components/MovieMenu';
-import { Chip, holdable, Poster } from '@/components/ui';
+import { useMarkMovie, useMovieActions, useMovieMenu } from '@/components/MovieMenu';
+import { Chip, holdable, Poster, WatchToggle } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { isReleased } from '@/lib/movies';
 import { formatDate } from '@/lib/utils';
@@ -28,24 +28,44 @@ export function WorldControls({ story, shows }: { story: boolean; shows: boolean
   );
 }
 
-/** Movies and series in watching order, numbered like the parts of a crossover. */
+/** Movies and series in watching order, numbered like the parts of a crossover, each movie with its own check. */
 export function WorldList({ items, currentId, showSeries = false }: { items: WorldItem[]; currentId?: number; showSeries?: boolean }) {
+  const mark = useMarkMovie();
   return (
     <View style={styles.list}>
       {items.map((item, i) => (
-        <WorldRow key={item.key} item={item} number={i + 1} here={item.kind === 'movie' && item.id === currentId} showSeries={showSeries} />
+        <WorldRow
+          key={item.key}
+          item={item}
+          number={i + 1}
+          here={item.kind === 'movie' && item.id === currentId}
+          showSeries={showSeries}
+          onMark={() => mark(item.movie!, items.slice(0, i).flatMap((e) => (e.movie ? [e.movie] : [])))}
+        />
       ))}
     </View>
   );
 }
 
-function WorldRow({ item, number, here, showSeries }: { item: WorldItem; number: number; here: boolean; showSeries: boolean }) {
-  const { get } = useMovies();
+function WorldRow({
+  item,
+  number,
+  here,
+  showSeries,
+  onMark,
+}: {
+  item: WorldItem;
+  number: number;
+  here: boolean;
+  showSeries: boolean;
+  onMark: () => void;
+}) {
+  const { isWatched } = useMovies();
+  const { setWatched } = useMovieActions();
   const { isFollowing, watchedCountForShow } = useTracker();
-  const openMovie = useMovieMenu();
+  const openMenu = useMovieMenu();
   const isMovie = item.kind === 'movie';
-  const saved = isMovie ? get(item.id) : undefined;
-  const watched = !!saved?.watchedAt;
+  const watched = isMovie && isWatched(item.id);
   const when = !item.date
     ? 'No date yet'
     : isReleased(item)
@@ -58,10 +78,8 @@ function WorldRow({ item, number, here, showSeries }: { item: WorldItem; number:
     showSeries && isMovie && item.series,
     !isMovie && (count > 0 ? `${count} watched` : isFollowing(item.id) && 'In my shows'),
   ];
-  const row = (
-    <Pressable
-      onLongPress={isMovie ? () => openMovie(item.movie!) : undefined}
-      style={StyleSheet.flatten([styles.row, here && styles.here, holdable])}>
+  const info = (
+    <Pressable onLongPress={isMovie ? () => openMenu(item.movie!) : undefined} style={StyleSheet.flatten([styles.info, holdable])}>
       <Text style={styles.number}>{number}</Text>
       <Poster image={item.image} width={42} icon={isMovie ? 'film-outline' : 'tv-outline'} />
       <View style={{ flex: 1, gap: 2 }}>
@@ -69,27 +87,35 @@ function WorldRow({ item, number, here, showSeries }: { item: WorldItem; number:
         <Text style={styles.meta}>{details.filter(Boolean).join(' · ')}</Text>
         {here && <Text style={styles.hereText}>You&apos;re here</Text>}
       </View>
-      {watched ? (
-        <Ionicons name="checkmark-circle" size={22} color={colors.accent} accessibilityLabel="Watched" />
-      ) : (
-        saved && <Ionicons name="bookmark" size={18} color={colors.muted} accessibilityLabel="In my movies" />
-      )}
-      {!here && <Ionicons name="chevron-forward" size={18} color={colors.muted} />}
     </Pressable>
   );
-  return here ? (
-    row
-  ) : (
-    <Link href={isMovie ? `/movie/${item.id}` : `/show/${item.id}`} asChild>
-      {row}
-    </Link>
+  return (
+    <View style={[styles.row, here && styles.here]}>
+      {here ? (
+        info
+      ) : (
+        <Link href={isMovie ? `/movie/${item.id}` : `/show/${item.id}`} asChild>
+          {info}
+        </Link>
+      )}
+      {isMovie ? (
+        isReleased(item) && (
+          <View accessible={false} aria-label={watched ? `${item.title}: watched` : `Mark ${item.title} as watched`}>
+            <WatchToggle watched={watched} onPress={() => (watched ? setWatched(item.movie!, false) : onMark())} />
+          </View>
+        )
+      ) : (
+        <Ionicons name="chevron-forward" size={18} color={colors.muted} />
+      )}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   controls: { paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
   list: { marginHorizontal: 16, padding: 6, borderRadius: radius.lg, backgroundColor: colors.card },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: radius.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 8, borderRadius: radius.md },
+  info: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, paddingRight: 0 },
   here: { backgroundColor: colors.cardAlt },
   number: { color: colors.accent, fontWeight: '900', fontSize: 15, minWidth: 20, textAlign: 'center' },
   title: { color: colors.text, fontWeight: '700', fontSize: 15 },

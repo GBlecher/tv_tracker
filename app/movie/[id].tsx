@@ -6,12 +6,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { EditableServices } from '@/components/EditableServices';
 import { MovieCard } from '@/components/MovieCard';
-import { useMovieActions } from '@/components/MovieMenu';
+import { useMarkMovie, useMovieActions } from '@/components/MovieMenu';
 import { MovieError } from '@/components/MovieError';
 import { Button, Loading, Poster, SectionHeader } from '@/components/ui';
 import { WorldControls, WorldList } from '@/components/WorldList';
 import { colors, radius } from '@/constants/theme';
-import { getMovie, isReleased, moviePoster, movieYear, whereToWatch, type Movie } from '@/lib/movies';
+import { getMovie, isReleased, moviePoster, movieYear, whereToWatch, type Movie, type MovieBrief } from '@/lib/movies';
 import { openTrailer, showTrailerUrl } from '@/lib/trailers';
 import { useAsync } from '@/lib/useAsync';
 import { formatDate } from '@/lib/utils';
@@ -22,14 +22,15 @@ import { useMovies } from '@/store/movies';
 export default function MovieScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { data: movie, error, loading, reload } = useAsync(() => getMovie(Number(id)), [id]);
+  const connections = useConnections(movie);
 
   if (loading && movie?.id !== Number(id)) return <Loading />;
   if (error || !movie) return <MovieError error={error ?? new Error('Movie not found.')} onRetry={reload} />;
   return (
     <ScrollView key={movie.id} style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 48 }}>
       <Stack.Screen options={{ title: movie.title }} />
-      <Hero movie={movie} />
-      <Connections movie={movie} />
+      <Hero movie={movie} earlier={connections.earlier} />
+      <Connections movie={movie} connections={connections} />
       <Cast movie={movie} />
     </ScrollView>
   );
@@ -37,7 +38,8 @@ export default function MovieScreen() {
 
 const duration = (minutes: number) => [Math.floor(minutes / 60) && `${Math.floor(minutes / 60)}h`, minutes % 60 && `${minutes % 60}m`].filter(Boolean).join(' ');
 
-function Hero({ movie }: { movie: Movie }) {
+function Hero({ movie, earlier }: { movie: Movie; earlier: MovieBrief[] }) {
+  const mark = useMarkMovie();
   const { get } = useMovies();
   const actions = useMovieActions();
   const saved = get(movie.id);
@@ -81,7 +83,7 @@ function Hero({ movie }: { movie: Movie }) {
             title={watched ? 'Watched' : 'Mark as watched'}
             icon={watched ? 'checkmark-circle' : 'checkmark-circle-outline'}
             variant={watched ? 'secondary' : 'primary'}
-            onPress={() => actions.setWatched(movie, !watched)}
+            onPress={() => (watched ? actions.setWatched(movie, false) : mark(movie, earlier))}
           />
         ) : (
           <View style={styles.notice}>
@@ -110,26 +112,37 @@ function Hero({ movie }: { movie: Movie }) {
   );
 }
 
-/** The movie's own series, the rest of its world, and then similar movies from outside it. */
-function Connections({ movie }: { movie: Movie }) {
-  const worlds = useMemo(() => worldsOf(movie.id), [movie.id]);
+/** The movie's own series and the rest of its world, as chosen with the order switches. */
+function useConnections(movie: Movie | undefined) {
+  const worlds = useMemo(() => (movie ? worldsOf(movie.id) : []), [movie]);
   const world = worlds[0] as World | undefined;
   const { data: items } = useAsync(() => (world ? loadWorld(world) : Promise.resolve([])), [world?.key]);
   const { prefs } = useMovies();
 
   const all = world ? (items ?? []) : [];
-  const own = all.find((i) => i.kind === 'movie' && i.id === movie.id);
-  const parts = movie.collection?.parts ?? [];
+  const own = all.find((i) => i.kind === 'movie' && i.id === movie?.id);
+  const parts = movie?.collection?.parts ?? [];
   // Parts TMDB knows that the handwritten list doesn't, such as ones just announced.
   const inWorld = new Set(all.filter((i) => i.kind === 'movie').map((i) => i.id));
   const unknown = parts.filter((p) => !inWorld.has(p.id));
   let series = own ? all.filter((i) => i.series === own.series) : [];
   const sameSeries = series.filter((i) => parts.some((p) => p.id === i.id)).length >= 2;
   if (own && sameSeries) series = [...series, ...unknown.map((p, i) => movieItem(p, own.series, 1000 + i))];
-  const collection = !own || (!sameSeries && unknown.length > 0) ? parts.map((p, i) => movieItem(p, movie.collection!.name, i)) : [];
+  const collection = !own || (!sameSeries && unknown.length > 0) ? parts.map((p, i) => movieItem(p, movie!.collection!.name, i)) : [];
 
   const order = prefs.order;
-  const rest = own ? all.filter((i) => i.series !== own.series && !(prefs.moviesOnly && i.kind === 'show')) : [];
+  series = sortItems(series, order);
+  // The list its "Watch first" goes by.
+  const main = series.length > 1 ? series : sortItems(collection, 'release');
+  const here = main.findIndex((i) => i.kind === 'movie' && i.id === movie?.id);
+  const earlier = main.slice(0, Math.max(0, here)).flatMap((i) => (i.movie ? [i.movie] : []));
+  return { worlds, world, all, own, parts, series, collection: sortItems(collection, 'release'), order, moviesOnly: prefs.moviesOnly, earlier };
+}
+
+/** The movie's own series, the rest of its world, and then similar movies from outside it. */
+function Connections({ movie, connections }: { movie: Movie; connections: ReturnType<typeof useConnections> }) {
+  const { worlds, world, all, own, parts, series, collection, order, moviesOnly } = connections;
+  const rest = own ? all.filter((i) => i.series !== own.series && !(moviesOnly && i.kind === 'show')) : [];
   const groups = [...new Set(sortItems(rest, order).map((i) => i.series))];
   const similarIds = new Set([...worlds.flatMap((w) => w.story.map((e) => e.movie)), ...parts.map((p) => p.id)]);
   const similar = movie.similar.filter((m) => !similarIds.has(m.id)).slice(0, 12);
@@ -141,9 +154,9 @@ function Connections({ movie }: { movie: Movie }) {
           <WorldControls story={hasOwnStory(all)} shows={all.some((i) => i.kind === 'show')} />
         </View>
       )}
-      {series.length > 1 && <Series title={own!.series} items={sortItems(series, order)} movie={movie} />}
+      {series.length > 1 && <Series title={own!.series} items={series} movie={movie} />}
       {collection.length > 1 && (
-        <Series title={movie.collection!.name.replace(/ Collection$/, ' series')} items={sortItems(collection, 'release')} movie={movie} />
+        <Series title={movie.collection!.name.replace(/ Collection$/, ' series')} items={collection} movie={movie} />
       )}
 
       {rest.length > 0 && world && (
