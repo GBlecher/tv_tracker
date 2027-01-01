@@ -8,7 +8,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CrossoverTag, WatchFirstTag } from '@/components/Crossover';
 import { FinishedBanner } from '@/components/Finished';
 import { PersonRow } from '@/components/PersonRow';
-import { RelatedShows } from '@/components/RelatedShows';
+import { RelatedShows, SimilarShows } from '@/components/RelatedShows';
 import { ServiceBadges } from '@/components/services';
 import { Button, Dropdown, ErrorView, Loading, Poster, ProgressBar, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkNow, useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
@@ -52,6 +52,7 @@ export default function ShowScreen() {
         <>
           <Seasons show={show} episodes={episodes} />
           <RelatedShows show={show} />
+          <SimilarShows show={show} />
         </>
       )}
       {tab === 'about' && <About show={show} />}

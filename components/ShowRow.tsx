@@ -6,11 +6,11 @@ import { ServiceBadges } from '@/components/services';
 import { Poster } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { servicesOf } from '@/lib/services';
-import type { Show } from '@/lib/tvmaze';
+import type { ListShow } from '@/lib/tvmaze';
 import { yearRange } from '@/lib/utils';
 import { useTracker } from '@/store/tracker';
 
-export function ShowRow({ show, meta }: { show: Show; meta?: string }) {
+export function ShowRow({ show, meta }: { show: ListShow; meta?: string }) {
   const { isFollowing, follow, unfollow } = useTracker();
   const following = isFollowing(show.id);
   const details = [yearRange(show), show.genres.slice(0, 2).join(', ')].filter(Boolean).join(' · ');

@@ -19,7 +19,7 @@ npx expo start        # press a (Android), i (iOS), w (web) — or scan the QR c
 | Tab | What it does |
 | --- | --- |
 | **Shows** | Watch list: *Watch next* (with one-tap "mark watched"), *Not watched in a while* (an unwatched episode has been out for 30 days with nothing watched since, or 5 releases were missed), *Not started yet*, *Coming up* (caught up, next episode listed), *Not announced yet* (caught up, not ended, nothing listed), *Finished* (series ended, everything watched) |
-| **Discover** | Search shows & people, Trending now, Coming soon / Just premiered, Streaming today, On TV tonight |
+| **Discover** | Search shows & people, **For you**: *Picked for you*, *Because you watch …*, then what's trending, premiering and on today, limited to shows like the ones you follow. **All shows**: every show on TVmaze, sorted by popularity, rating, release date or name and filtered by category, service, type, release years, rating, status and language |
 | **Calendar** | Your shows' episodes as one timeline that opens at today (past episodes above, upcoming below, watched ones dimmed, floating *Today* button to jump back), plus a 9-day TV guide (US/UK/CA/AU TV + streaming) |
 | **Profile** | TV time watched (months/days/hours), episode and show stats, progress per show, link to *Account, sync & backup* |
 
@@ -28,6 +28,10 @@ Detail screens: **Show** (summary, seasons/episodes with watch toggles, cast & c
 **Where to watch:** every show carries a badge with its service (Hulu, Disney+, HBO Max, ...). Pick yours under *Profile → My streaming services* to highlight them, and use the chips on **Shows** and **Discover** to filter by one or all of them. Discover also filters by category, type, rating and status, and can hide shows you follow. Only streaming services are listed: TV networks are shown as the service that normally carries them (CBS → Paramount+, see `lib/services.ts`), and shows without a known one get no badge. This is not a per-country availability check. The choice is stored on the device only.
 
 A show with more than three seasons folds them into one row. Below the seasons, *Related series* lists spin-offs and sister shows, from a list of families in `lib/related.ts` based on TVmaze's relation pages (its API has no such data), plus shows with the same "Title: Subtitle" pattern.
+
+*You might also like* comes below that, with up to 12 similar shows: handpicked ones (`lib/picks.ts`), others by the same creators, then the closest matches by category, popularity, rating and age. Shows you follow are left out. Discover's *For you* uses the same suggestions for all your shows (`lib/taste.ts`). Both only read your list.
+
+**The show list:** TVmaze can't browse or filter all shows, so `supabase/catalog.sql` keeps a copy in Supabase that the `sync-catalog` function refreshes every night. To set it up, run that file after `notifications.sql` and run `supabase functions deploy sync-catalog`. Without it, *All shows* and the suggestions stay empty and the rest works as before.
 
 Remakes are listed separately from related series. Crossover episodes are tagged on *Shows* and in the season list, and the episode page links every part in watching order. Before an episode that depends on unwatched parts in other shows, a "Watch first" reminder lists them. They are found by shared "Part N" titles between related shows, by summaries that mention a crossover, and from the list in `lib/crossovers.ts`.
 

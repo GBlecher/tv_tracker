@@ -43,6 +43,13 @@ export interface Show {
   };
 }
 
+/** What lists and cards need; our own copy of TVmaze's show list has only this. */
+export type ListShow = Pick<
+  Show,
+  | 'id' | 'name' | 'type' | 'language' | 'genres' | 'status' | 'runtime' | 'averageRuntime'
+  | 'premiered' | 'ended' | 'rating' | 'weight' | 'network' | 'webChannel' | 'image'
+>;
+
 export interface Episode {
   id: number;
   url: string;
@@ -220,6 +227,11 @@ export function getPerson(id: number | string) {
 
 export function getPersonCredits(id: number | string) {
   return get<CastCredit[]>(`/people/${id}/castcredits?embed[]=show&embed[]=character`);
+}
+
+/** Shows someone helped make, with their job on each. */
+export function getCrewCredits(id: number | string) {
+  return get<{ type: string; _embedded: { show: Show } }[]>(`/people/${id}/crewcredits?embed=show`);
 }
 
 /** Broadcast TV schedule for a country (ISO 3166-1 code) on a date (YYYY-MM-DD). */
