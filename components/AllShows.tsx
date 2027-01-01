@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { useCollapse } from '@/components/CollapsingBar';
 import { DiscoverFilterBar, NoMatches, RELEASED, useDiscoverFilters } from '@/components/DiscoverFilters';
 import { ShowCard } from '@/components/ShowCard';
 import { Button, Chip, ErrorView, Loading } from '@/components/ui';
@@ -117,10 +118,15 @@ export function AllShows() {
   });
 
   const { isRejected } = useNotForMe();
+  const bar = useCollapse();
+  const { show: showBar } = bar;
   const first = pages.next === 0;
   const space = useWindowDimensions().width - 2 * SIDE;
   const columns = Math.max(2, Math.floor((space + GAP) / (MIN_CARD + GAP)));
   const card = Math.floor((space - (columns - 1) * GAP) / columns);
+  // The new list starts at the top.
+  useEffect(showBar, [columns, showBar]);
+
   return (
     <FlatList
       // A list can't change its number of columns, so turning the phone starts a new one.
@@ -130,7 +136,8 @@ export function AllShows() {
       data={pages.shows.filter((s) => !isRejected(s.id))}
       keyExtractor={(s) => String(s.id)}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingBottom: 32 }}
+      {...bar.scroll}
+      contentContainerStyle={{ paddingTop: bar.height, paddingBottom: 32 }}
       onEndReached={pages.more}
       onEndReachedThreshold={1.5}
       ListHeaderComponent={
