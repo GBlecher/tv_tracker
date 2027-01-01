@@ -1,16 +1,17 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { Link } from 'expo-router';
+import { Link, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AllShows } from '@/components/AllShows';
 import { CollapsingBar, useCollapse } from '@/components/CollapsingBar';
 import { DiscoverFilterBar, NoMatches, useDiscoverFilters, type DiscoverFilterState } from '@/components/DiscoverFilters';
+import { DiscoverMovies, MovieResults } from '@/components/DiscoverMovies';
 import { PullToRefresh } from '@/components/PullToRefresh';
 import { RowMenu } from '@/components/RowMenu';
 import { ShowCard } from '@/components/ShowCard';
 import { ShowRow } from '@/components/ShowRow';
-import { EmptyState, ErrorView, Loading, Poster, SectionHeader, Segmented } from '@/components/ui';
+import { Chip, EmptyState, ErrorView, Loading, Poster, SectionHeader, Segmented } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { arrange, loadTaste, rankSources } from '@/lib/taste';
 import { getSchedule, getWebSchedule, searchPeople, searchShows, type Episode, type ListShow, type Show } from '@/lib/tvmaze';
@@ -79,8 +80,17 @@ async function loadDiscover() {
 export default function DiscoverScreen() {
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
+  const { show } = useLocalSearchParams<{ show?: string }>();
+  const [kind, setKind] = useState<'tv' | 'movies'>('tv');
   const [tab, setTab] = useState<'you' | 'all'>('you');
   const filters = useDiscoverFilters();
+
+  // The Movies tab opens this page on its movies.
+  useEffect(() => {
+    if (show !== 'movies') return;
+    setKind('movies');
+    router.setParams({ show: undefined });
+  }, [show]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(query.trim()), 350);
@@ -97,7 +107,7 @@ export default function DiscoverScreen() {
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Search shows and people"
+          placeholder={kind === 'tv' ? 'Search shows and people' : 'Search movies'}
           placeholderTextColor={colors.muted}
           style={styles.input}
           returnKeyType="search"
@@ -110,25 +120,37 @@ export default function DiscoverScreen() {
           </Pressable>
         )}
       </View>
-      {debounced ? (
-        <View style={{ height: 12 }} />
-      ) : (
-        <Segmented
-          value={tab}
-          onChange={setTab}
-          options={[
-            { value: 'you', label: 'For you' },
-            { value: 'all', label: 'All shows' },
-          ]}
-        />
+      <Segmented
+        value={kind}
+        onChange={setKind}
+        options={[
+          { value: 'tv', label: 'TV series' },
+          { value: 'movies', label: 'Movies' },
+        ]}
+      />
+      {kind === 'tv' && !debounced && (
+        <View style={styles.subTabs}>
+          <Chip label="For you" active={tab === 'you'} onPress={() => setTab('you')} />
+          <Chip label="All shows" active={tab === 'all'} onPress={() => setTab('all')} />
+        </View>
       )}
     </>
   );
-  return (
-    <CollapsingBar bar={bar}>
-      {debounced ? <SearchResults query={debounced} filters={filters} /> : tab === 'you' ? <ForYou filters={filters} /> : <AllShows />}
-    </CollapsingBar>
-  );
+  const page =
+    kind === 'movies' ? (
+      debounced ? (
+        <MovieResults query={debounced} />
+      ) : (
+        <DiscoverMovies />
+      )
+    ) : debounced ? (
+      <SearchResults query={debounced} filters={filters} />
+    ) : tab === 'you' ? (
+      <ForYou filters={filters} />
+    ) : (
+      <AllShows />
+    );
+  return <CollapsingBar bar={bar}>{page}</CollapsingBar>;
 }
 
 function SearchResults({ query, filters }: { query: string; filters: DiscoverFilterState }) {
@@ -381,6 +403,7 @@ function PremiereCard({ episode: e }: { episode: Episode }) {
 }
 
 const styles = StyleSheet.create({
+  subTabs: { flexDirection: 'row', gap: 8, paddingHorizontal: 16, paddingBottom: 10 },
   title: { color: colors.text, fontSize: 22, fontWeight: '800', paddingHorizontal: 16, paddingTop: 16, paddingBottom: 12 },
   searchBox: {
     flexDirection: 'row',

@@ -9,8 +9,9 @@ npm install
 npx expo start        # press a (Android), i (iOS), w (web) — or scan the QR code with Expo Go
 ```
 
-## Data sources (free, no API keys)
+## Data sources (free)
 
+- **[TMDB API](https://developer.themoviedb.org/docs)**: movies only. It needs a free key (non-commercial use; a commercial app needs a paid license) and is called from the `movies` Supabase function, so the key never reaches the app. TMDB's logo and notice on the Profile tab are required.
 - **[TVmaze API](https://www.tvmaze.com/api)**: shows, seasons, episodes, cast/crew, and daily broadcast and streaming schedules. It's updated continuously, so new releases and premieres show up automatically. Data is CC BY-SA, and the app credits TVmaze on the Profile tab.
 - **[Wikipedia REST API](https://en.wikipedia.org/api/rest_v1/)**: actor and crew biographies.
 
@@ -22,6 +23,8 @@ npx expo start        # press a (Android), i (iOS), w (web) — or scan the QR c
 | **Discover** | Search shows & people, **For you**: *Picked for you*, *Because you watch …*, then what's trending, premiering and on today, limited to shows like the ones you follow. **All shows**: a gallery of every show on TVmaze, sorted by popularity, rating, release date or name and filtered by category, service, type, release years, rating, status and language |
 | **Calendar** | Your shows' episodes as one timeline that opens at today (past episodes above, upcoming below, watched ones dimmed, floating *Today* button to jump back), plus a 9-day TV guide (US/UK/CA/AU TV + streaming) |
 | **Profile** | TV time watched (months/days/hours), episode and show stats, progress per show, link to *Account, sync & backup* |
+
+**Movies** has its own tab with only your own movies (finding new ones is under Discover → Movies), kept apart from the shows: its own list on the device (`store/movies.tsx`) and its own table in Supabase. A movie's page lists its series in order with a *Watch first* reminder, then the rest of its world, then similar movies from outside it. Worlds such as Star Wars, Marvel and Middle-earth can be listed in release or story order, with or without their TV series; these lists are kept by hand in `lib/worlds.ts`, because TMDB has no story order. To set it up, run `supabase/movies.sql`, save a TMDB key as the `TMDB_API_KEY` secret under Supabase → Edge Functions → Secrets, and run `supabase functions deploy movies`.
 
 Detail screens: **Show** (summary, seasons/episodes with watch toggles, cast & crew, info, links), **Episode** (synopsis, air info, guest stars, director/writer, prev/next), **Person** (bio, birthday/age, filmography).
 
@@ -63,9 +66,9 @@ Your followed shows and watched episodes are stored on the device. Go to **Profi
 
 New accounts must confirm their email by default. You can turn this off under **Authentication → Sign In / Providers → Email → Confirm email**.
 
-### Episode notifications
+### Notifications
 
-Turn them on under **Profile → Account, sync & backup → Episode notifications**. At 10 AM and 8 PM in the device's time zone you get at most one notification, covering unwatched episodes of your shows that came out since the previous one: "A new episode of X is out." for one, "You have new episodes out." for several, nothing when there are none. Opening the app doesn't cancel it.
+Turn them on under **Profile → Account, sync & backup → Notifications**. At 10 AM and 8 PM in the device's time zone you get at most one notification, covering unwatched episodes of your shows that came out since the previous one: "A new episode of X is out." for one, "You have new episodes out." for several, nothing when there are none. The same notification tells you when a saved movie comes out, when an episode or movie gets a different release date, and when a new season gets its first date. For that, the release dates at the previous notification are kept in `notification_devices.release_dates`. Opening the app doesn't cancel it.
 
 This works in the web app. On iPhone and iPad it has to be opened from the Home Screen (Safari → Share → Add to Home Screen). Installed iOS/Android builds also need an EAS project (`npx eas-cli@latest init`) with push credentials.
 

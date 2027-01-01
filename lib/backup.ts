@@ -3,13 +3,14 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 
+import { normalizeMovies, type MovieData } from '@/store/movies';
 import { normalizeData, TrackerData } from './trackerData';
 
 const fileName = () => `tvtracker-backup-${new Date().toISOString().slice(0, 10)}.json`;
 
 /** Saves the data as a JSON file (download on web, share sheet on phones). */
-export async function exportBackup(data: TrackerData): Promise<void> {
-  const json = JSON.stringify({ app: 'tvtracker', version: 1, exportedAt: new Date().toISOString(), data }, null, 2);
+export async function exportBackup(data: TrackerData, movies: MovieData): Promise<void> {
+  const json = JSON.stringify({ app: 'tvtracker', version: 1, exportedAt: new Date().toISOString(), data, movies }, null, 2);
 
   if (Platform.OS === 'web') {
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
@@ -31,7 +32,7 @@ export async function exportBackup(data: TrackerData): Promise<void> {
 }
 
 /** Lets the user pick a backup file. Returns null if they cancel. */
-export async function pickBackup(): Promise<TrackerData | null> {
+export async function pickBackup(): Promise<{ data: TrackerData; movies: MovieData } | null> {
   const res = await DocumentPicker.getDocumentAsync({ type: ['application/json', '*/*'], copyToCacheDirectory: true });
   if (res.canceled || !res.assets?.length) return null;
   const asset = res.assets[0];
@@ -43,7 +44,7 @@ export async function pickBackup(): Promise<TrackerData | null> {
   } catch {
     throw new Error('That file is not a TV Tracker backup.');
   }
-  const body = parsed as { app?: string; data?: unknown };
+  const body = parsed as { app?: string; data?: unknown; movies?: unknown };
   if (body?.app !== 'tvtracker' || !body.data) throw new Error('That file is not a TV Tracker backup.');
-  return normalizeData(body.data);
+  return { data: normalizeData(body.data), movies: normalizeMovies(body.movies) };
 }

@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import { Link } from 'expo-router';
+import { Link, type Href } from 'expo-router';
 import { ReactNode, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 
@@ -50,6 +50,7 @@ export const holdable = Platform.select({
 
 export function PosterCard({
   id,
+  href,
   name,
   image,
   subtitle,
@@ -57,8 +58,11 @@ export function PosterCard({
   footer,
   titleLines = 1,
   onLongPress,
+  mark,
 }: {
-  id: number;
+  /** A show's ID, or `href` for anything else. */
+  id?: number;
+  href?: Href;
   name: string;
   image: TvImage;
   subtitle?: string;
@@ -66,11 +70,25 @@ export function PosterCard({
   footer?: ReactNode;
   titleLines?: number;
   onLongPress?: () => void;
+  /** Says in a corner of the poster that it is on the user's list or has been watched. */
+  mark?: 'listed' | 'watched';
 }) {
   return (
-    <Link href={`/show/${id}`} asChild>
+    <Link href={href ?? `/show/${id}`} asChild>
       <Pressable onLongPress={onLongPress} style={StyleSheet.flatten([{ width }, onLongPress && holdable])}>
-        <Poster image={image} width={width} />
+        <Poster image={image} width={width} icon={href ? 'film-outline' : undefined} />
+        {mark && (
+          <View
+            accessible
+            accessibilityLabel={mark === 'watched' ? 'Watched' : 'On my list'}
+            style={[styles.mark, mark === 'watched' && { backgroundColor: colors.accent }]}>
+            <Ionicons
+              name={mark === 'watched' ? 'checkmark' : 'bookmark'}
+              size={mark === 'watched' ? 15 : 13}
+              color={mark === 'watched' ? colors.onAccent : colors.text}
+            />
+          </View>
+        )}
         <Text style={styles.cardTitle} numberOfLines={titleLines}>
           {name}
         </Text>
@@ -282,6 +300,17 @@ export function Chip({
 }
 
 export const styles = StyleSheet.create({
+  mark: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(14,14,17,0.8)',
+  },
   dropdown: { backgroundColor: colors.card, borderRadius: radius.lg, overflow: 'hidden' },
   dropdownHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
   dropdownTitle: { flex: 1, color: colors.text, fontWeight: '800', fontSize: 16 },

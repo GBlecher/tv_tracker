@@ -1,15 +1,18 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import { FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { Chip, EmptyState, ErrorView, Loading, Poster, Segmented, WatchToggle } from '@/components/ui';
+import { useMarkMovie, useMovieActions, useMovieMenu } from '@/components/MovieMenu';
+import { Chip, EmptyState, ErrorView, holdable, Loading, Poster, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
+import { isReleased, moviePoster } from '@/lib/movies';
 import { getSchedule, getWebSchedule, type Episode } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
 import { useMyShows } from '@/lib/useMyShows';
 import { addDays, dayLabel, epCode, epDate, formatAirTime, hasAired, localDayKey, toISODate, uniqueBy } from '@/lib/utils';
+import { useMovies, type SavedMovie } from '@/store/movies';
 import { useTracker, type ShowLike } from '@/store/tracker';
 
 type Mode = 'mine' | 'all';
@@ -22,7 +25,7 @@ export default function CalendarScreen() {
         value={mode}
         onChange={setMode}
         options={[
-          { value: 'mine', label: 'My shows' },
+          { value: 'mine', label: 'My calendar' },
           { value: 'all', label: 'TV guide' },
         ]}
       />
@@ -34,6 +37,7 @@ export default function CalendarScreen() {
 type Row =
   | { type: 'header'; key: string; title: string; today: boolean }
   | { type: 'episode'; key: string; episode: Episode; show: ShowLike }
+  | { type: 'movie'; key: string; movie: SavedMovie }
   | { type: 'empty'; key: string };
 
 const HEADER_H = 40;
@@ -43,6 +47,7 @@ const ROW_GAP = 8;
 function MyCalendar() {
   const { progress, loading, refreshing, error, reload } = useMyShows();
   const { stats } = useTracker();
+  const { movies } = useMovies();
   const listRef = useRef<FlatList<Row>>(null);
   const scrolledToToday = useRef(false);
   const [todayDirection, setTodayDirection] = useState<'up' | 'down' | null>(null);
@@ -59,6 +64,13 @@ function MyCalendar() {
         days.get(key)!.push({ episode: e, show: p.show });
       }
     }
+    // Movies that were still to come when they were saved, on the day they come out.
+    const releases = new Map<string, SavedMovie[]>();
+    for (const m of movies) {
+      if (!m.date || m.date < toISODate(new Date(m.addedAt))) continue;
+      releases.set(m.date, [...(releases.get(m.date) ?? []), m]);
+      if (!days.has(m.date)) days.set(m.date, []);
+    }
     // Always include today so the list has an anchor to open at.
     if (!days.has(todayKey)) days.set(todayKey, []);
 
@@ -70,11 +82,13 @@ function MyCalendar() {
       if (key === todayKey) todayIndex = rows.length;
       stickyIndices.push(rows.length);
       rows.push({ type: 'header', key: `h-${key}`, title: dayLabel(new Date(`${key}T12:00:00`)), today: key === todayKey });
-      if (items.length === 0) rows.push({ type: 'empty', key: `empty-${key}` });
+      const out = releases.get(key) ?? [];
+      if (items.length + out.length === 0) rows.push({ type: 'empty', key: `empty-${key}` });
+      for (const movie of out) rows.push({ type: 'movie', key: `m-${movie.id}`, movie });
       for (const it of items) rows.push({ type: 'episode', key: `e-${it.episode.id}`, ...it });
     }
     return { rows, todayIndex, stickyIndices };
-  }, [progress]);
+  }, [progress, movies]);
 
   const layouts = useMemo(() => {
     let offset = 0;
@@ -88,8 +102,10 @@ function MyCalendar() {
 
   if (loading) return <Loading />;
   if (error) return <ErrorView error={error} onRetry={reload} />;
-  if (stats.shows === 0)
-    return <EmptyState icon="calendar-outline" title="No shows yet" message="Add shows to see when new episodes air." />;
+  if (stats.shows === 0 && !rows.some((r) => r.type === 'movie'))
+    return (
+      <EmptyState icon="calendar-outline" title="Nothing here yet" message="Add shows and movies to see when new episodes air and movies come out." />
+    );
 
   const scrollToToday = (animated: boolean) => {
     const target = layouts[todayIndex];
@@ -103,10 +119,11 @@ function MyCalendar() {
         data={rows}
         keyExtractor={(r) => r.key}
         ref={listRef}
-        initialScrollIndex={todayIndex}
+        // Ignored on web, where it would leave the rows above today blank on a short list.
+        initialScrollIndex={Platform.OS === 'web' ? undefined : todayIndex}
         getItemLayout={(_, index) => ({ ...layouts[index], index })}
         onContentSizeChange={() => {
-          // initialScrollIndex is ignored on web, so jump to today once explicitly.
+          // Jumps to today once.
           if (scrolledToToday.current || !layouts[todayIndex]) return;
           scrolledToToday.current = true;
           scrollToToday(false);
@@ -133,9 +150,10 @@ function MyCalendar() {
           if (item.type === 'empty')
             return (
               <View style={[styles.row, styles.emptyRow]}>
-                <Text style={styles.muted}>No episodes of your shows today</Text>
+                <Text style={styles.muted}>Nothing of yours today</Text>
               </View>
             );
+          if (item.type === 'movie') return <MovieRow movie={item.movie} />;
           return <EpisodeRow episode={item.episode} show={item.show} trackable />;
         }}
       />
@@ -255,7 +273,34 @@ function EpisodeRow({ episode: e, show, trackable }: { episode: Episode; show: S
   );
 }
 
+function MovieRow({ movie }: { movie: SavedMovie }) {
+  const openMenu = useMovieMenu();
+  const mark = useMarkMovie();
+  const { setWatched } = useMovieActions();
+  const released = isReleased(movie);
+  const watched = !!movie.watchedAt;
+  return (
+    <View style={[styles.row, watched && styles.watched]}>
+      <Link href={`/movie/${movie.id}`} asChild>
+        <Pressable onLongPress={() => openMenu(movie)} style={StyleSheet.flatten([styles.movie, holdable])}>
+          <Poster image={moviePoster(movie.poster)} width={44} height={64} rounded={radius.sm} icon="film-outline" />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={styles.showName} numberOfLines={1}>
+              {movie.title}
+            </Text>
+            <Text style={[styles.code, { color: colors.accent }]} numberOfLines={1}>
+              {released ? 'Movie · Released' : 'Movie · Comes out'}
+            </Text>
+          </View>
+        </Pressable>
+      </Link>
+      <WatchToggle watched={watched} disabled={!released} onPress={() => (watched ? setWatched(movie, false) : mark(movie, []))} />
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  movie: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   todayButton: {
     position: 'absolute',
     bottom: 16,

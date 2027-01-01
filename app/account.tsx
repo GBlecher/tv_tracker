@@ -6,6 +6,7 @@ import { Button, SectionHeader } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { exportBackup, pickBackup } from '@/lib/backup';
 import { isPreview } from '@/lib/preview';
+import { useMovies } from '@/store/movies';
 import { useNotifications } from '@/store/notifications';
 import { useSync } from '@/store/sync';
 import { useTracker } from '@/store/tracker';
@@ -33,7 +34,7 @@ export default function AccountScreen() {
       <SectionHeader title="Account & sync" />
       <SyncSection />
       {Platform.OS === 'web' && <RefreshSection />}
-      <SectionHeader title="Episode notifications" />
+      <SectionHeader title="Notifications" />
       <NotificationsSection />
       <SectionHeader title="Backup & restore" />
       <BackupSection />
@@ -67,14 +68,14 @@ function NotificationsSection() {
   return (
     <View style={styles.card}>
       <Text style={styles.muted}>
-        At 10 AM and 8 PM, get one notification if episodes of your shows came out since the last one. Nothing new, no
-        notification.
+        At 10 AM and 8 PM, get one notification if there is news since the last one: episodes of your shows or saved movies that came
+        out, and release dates that changed. Nothing new, no notification.
       </Text>
       {error && <Text style={[styles.muted, status !== 'unsupported' && { color: colors.danger }]}>{error}</Text>}
       {tested && !error && <Text style={styles.muted}>Test sent. It should arrive within a minute.</Text>}
       {status !== 'unsupported' && (
         <Button
-          title={busy ? 'One moment…' : enabled ? 'Turn off episode notifications' : 'Turn on episode notifications'}
+          title={busy ? 'One moment…' : enabled ? 'Turn off notifications' : 'Turn on notifications'}
           icon={enabled ? 'notifications-off-outline' : 'notifications-outline'}
           variant={enabled ? 'secondary' : 'primary'}
           onPress={() => {
@@ -278,10 +279,11 @@ function PasswordInput({
 }
 function BackupSection() {
   const { data, stats, mergeIn } = useTracker();
+  const { data: movieData, movies, mergeIn: mergeMovies } = useMovies();
 
   const doExport = async () => {
     try {
-      await exportBackup(data);
+      await exportBackup(data, movieData);
     } catch (e) {
       notify('Backup failed', errMsg(e));
     }
@@ -291,16 +293,18 @@ function BackupSection() {
     try {
       const backup = await pickBackup();
       if (!backup) return;
-      const shows = Object.keys(backup.shows).length;
-      const eps = Object.keys(backup.watched).length;
+      const shows = Object.keys(backup.data.shows).length;
+      const eps = Object.keys(backup.data.watched).length;
+      const films = Object.values(backup.movies).filter((m) => !m.removed).length;
       const ok = await ask(
         'Restore backup?',
-        `This backup has ${shows} shows and ${eps} watched episodes. They will be combined with what's already on this device.`,
+        `This backup has ${shows} shows, ${eps} watched episodes and ${films} movies. They will be combined with what's already on this device.`,
         'Restore'
       );
       if (!ok) return;
-      mergeIn(backup);
-      notify('Backup restored', 'Your shows and watched episodes have been restored.');
+      mergeIn(backup.data);
+      mergeMovies(backup.movies);
+      notify('Backup restored', 'Your shows, watched episodes and movies have been restored.');
     } catch (e) {
       notify('Restore failed', errMsg(e));
     }
@@ -309,7 +313,7 @@ function BackupSection() {
   return (
     <View style={styles.card}>
       <Text style={styles.muted}>
-        Save a backup file ({stats.shows} shows, {stats.episodes} watched episodes) and open it on another device to
+        Save a backup file ({stats.shows} shows, {stats.episodes} watched episodes, {movies.length} movies) and open it on another device to
         copy your data over — no account needed.
       </Text>
       <Button title="Save backup file" icon="download-outline" onPress={doExport} />

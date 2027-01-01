@@ -44,7 +44,7 @@ if (!isWeb) {
 
 /** Opens the page a notification points to. */
 function openPath(path: unknown) {
-  if (typeof path === 'string' && (path === '/' || /^\/(episode|show)\/\d+$/.test(path))) router.navigate(path as Href);
+  if (typeof path === 'string' && (path === '/' || path === '/calendar' || /^\/(episode|show|movie)\/\d+$/.test(path))) router.navigate(path as Href);
 }
 
 async function getDeviceId() {
