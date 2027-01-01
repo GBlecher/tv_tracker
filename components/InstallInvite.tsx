@@ -16,6 +16,7 @@ import {
   shouldAsk,
   type InstallWay,
 } from '@/lib/install';
+import { useNotifications } from '@/store/notifications';
 
 /** Chrome allows installing after half a minute and a tap. Longer than this, and it won't come. */
 const MAX_WAIT = 40;
@@ -28,6 +29,7 @@ export const useInstall = () => useContext(InstallContext);
 export function InstallProvider({ children }: { children: ReactNode }) {
   const [way, setWay] = useState<InstallWay | null>(null);
   const [open, setOpen] = useState(false);
+  const { askOnce } = useNotifications();
 
   useEffect(() => {
     setWay(installWay());
@@ -50,7 +52,14 @@ export function InstallProvider({ children }: { children: ReactNode }) {
     <InstallContext.Provider value={show}>
       {children}
       <Modal visible={open && !!way} animationType="fade" onRequestClose={close}>
-        {way && <Invite way={way} onClose={close} />}
+        {way && <Invite
+            way={way}
+            onClose={close}
+            onBrowser={() => {
+              close();
+              askOnce();
+            }}
+          />}
       </Modal>
     </InstallContext.Provider>
   );
@@ -58,7 +67,7 @@ export function InstallProvider({ children }: { children: ReactNode }) {
 
 type Stage = 'ask' | 'waiting' | 'steps' | 'done';
 
-function Invite({ way, onClose }: { way: InstallWay; onClose: () => void }) {
+function Invite({ way, onClose, onBrowser }: { way: InstallWay; onClose: () => void; onBrowser: () => void }) {
   const [stage, setStage] = useState<Stage>('ask');
   const [ready, setReady] = useState(canPrompt);
   const [waited, setWaited] = useState(0);
@@ -103,7 +112,7 @@ function Invite({ way, onClose }: { way: InstallWay; onClose: () => void }) {
           <View style={styles.buttons}>
             <Button title={`Put it on my ${device}`} icon="download-outline" onPress={install} style={styles.big} />
             <Text style={styles.small}>Free, and no app store needed. You get an icon to tap, like any other app.</Text>
-            <Button title="Continue in the browser" icon="globe-outline" variant="secondary" onPress={onClose} style={styles.big} />
+            <Button title="Continue in the browser" icon="globe-outline" variant="secondary" onPress={onBrowser} style={styles.big} />
           </View>
         </>
       )}
@@ -121,11 +130,11 @@ function Invite({ way, onClose }: { way: InstallWay; onClose: () => void }) {
             ) : (
               <ActivityIndicator size="large" color={colors.accent} style={{ marginVertical: 12 }} />
             )}
-            <Button title="Continue in the browser" variant="secondary" onPress={onClose} style={styles.big} />
+            <Button title="Continue in the browser" variant="secondary" onPress={onBrowser} style={styles.big} />
           </View>
         </>
       )}
-      {stage === 'steps' && <Steps way={way} device={device} onClose={onClose} />}
+      {stage === 'steps' && <Steps way={way} device={device} onClose={onBrowser} />}
       {stage === 'done' && (
         <>
           <Text role="heading" style={styles.title}>

@@ -26,11 +26,13 @@ const isIPad = () => /Macintosh/.test(agent()) && navigator.maxTouchPoints > 1;
  */
 export type InstallWay = 'prompt' | 'ios' | 'ios-other' | 'mac' | 'menu' | 'inapp' | 'inapp-ios';
 
+/** Opened from its icon, rather than in a browser. */
+export const isInstalled = () =>
+  onWeb && (window.matchMedia('(display-mode: standalone)').matches || !!(navigator as { standalone?: boolean }).standalone);
+
 /** null when already installed, or when this browser can't do it. */
 export function installWay(): InstallWay | null {
-  if (!onWeb) return null;
-  const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone;
-  if (standalone) return null;
+  if (!onWeb || isInstalled()) return null;
   const ua = agent();
   const ios = /iPhone|iPad|iPod/.test(ua) || isIPad();
   if (/FBAN|FBAV|Instagram|Line\/|Snapchat|TikTok|musical_ly|; wv\)/.test(ua)) return ios ? 'inapp-ios' : 'inapp';

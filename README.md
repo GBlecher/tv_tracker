@@ -80,6 +80,8 @@ New accounts must confirm their email by default. You can turn this off under **
 
 The first time someone opens the link in a browser, the app asks whether to install it or continue in the browser (`components/InstallInvite.tsx`, `lib/install.ts`). Android and desktop Chrome, Edge and Samsung Internet open their own install window; Chrome only allows that after a tap and about 30 seconds, so there can be a short wait. iPhones, Firefox on Android and Safari on a Mac get steps to follow. It asks once. Later it is under **Profile → Install the app**, next to **Share TV Tracker**.
 
+After that choice the system's own notification question opens, without a question from the app first: in the browser with the tap on *Continue in the browser*, in the installed app when it is first opened (iPhones only allow it on the first tap). It is shown once. When allowed, notifications turn on by themselves after signing in, or with the first show if **Anonymous sign-ins** are enabled in Supabase.
+
 ### Notifications
 
 Turn them on under **Profile → Account, sync & backup → Notifications**. At 10 AM and 8 PM in the device's time zone you get at most one notification, covering unwatched episodes of your shows that came out since the previous one: "A new episode of X is out." for one, "You have new episodes out." for several, nothing when there are none. The same notification tells you when a saved movie comes out, when an episode or movie gets a different release date, and when a new season gets its first date. For that, the release dates at the previous notification are kept in `notification_devices.release_dates`. Opening the app doesn't cancel it.
