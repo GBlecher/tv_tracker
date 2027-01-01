@@ -3,7 +3,7 @@ import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ServiceBadges } from '@/components/services';
-import { useShowMenu } from '@/components/ShowMenu';
+import { useRemoveShow, useShowMenu } from '@/components/ShowMenu';
 import { holdable, Poster } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { servicesOf } from '@/lib/services';
@@ -12,7 +12,8 @@ import { yearRange } from '@/lib/utils';
 import { useTracker } from '@/store/tracker';
 
 export function ShowRow({ show, meta }: { show: ListShow; meta?: string }) {
-  const { isFollowing, follow, unfollow } = useTracker();
+  const { isFollowing, follow } = useTracker();
+  const removeShow = useRemoveShow();
   const openMenu = useShowMenu();
   const following = isFollowing(show.id);
   const details = [yearRange(show), show.genres.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
@@ -45,7 +46,7 @@ export function ShowRow({ show, meta }: { show: ListShow; meta?: string }) {
           onPress={(e) => {
             e.preventDefault();
             e.stopPropagation();
-            if (following) unfollow(show.id);
+            if (following) removeShow(show);
             else follow(show);
           }}
           style={StyleSheet.flatten([styles.add, following && { backgroundColor: colors.accent }])}>
