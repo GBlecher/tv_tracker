@@ -19,7 +19,7 @@ npx expo start        # press a (Android), i (iOS), w (web) — or scan the QR c
 | Tab | What it does |
 | --- | --- |
 | **Shows** | Watch list: *Watch next* (with one-tap "mark watched"), *Not watched in a while* (an unwatched episode has been out for 30 days with nothing watched since, or 5 releases were missed), *Not started yet*, *Coming up* (caught up, next episode listed), *Not announced yet* (caught up, not ended, nothing listed), *Finished* (series ended, everything watched) |
-| **Discover** | Search shows & people, **For you**: *Picked for you*, *Because you watch …*, then what's trending, premiering and on today, limited to shows like the ones you follow. **All shows**: every show on TVmaze, sorted by popularity, rating, release date or name and filtered by category, service, type, release years, rating, status and language |
+| **Discover** | Search shows & people, **For you**: *Picked for you*, *Because you watch …*, then what's trending, premiering and on today, limited to shows like the ones you follow. **All shows**: a gallery of every show on TVmaze, sorted by popularity, rating, release date or name and filtered by category, service, type, release years, rating, status and language |
 | **Calendar** | Your shows' episodes as one timeline that opens at today (past episodes above, upcoming below, watched ones dimmed, floating *Today* button to jump back), plus a 9-day TV guide (US/UK/CA/AU TV + streaming) |
 | **Profile** | TV time watched (months/days/hours), episode and show stats, progress per show, link to *Account, sync & backup* |
 

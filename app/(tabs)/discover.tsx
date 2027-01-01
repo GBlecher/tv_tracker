@@ -6,6 +6,7 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import { AllShows } from '@/components/AllShows';
 import { DiscoverFilterBar, NoMatches, useDiscoverFilters, type DiscoverFilterState } from '@/components/DiscoverFilters';
 import { ServiceBadges } from '@/components/services';
+import { ShowCard } from '@/components/ShowCard';
 import { ShowRow } from '@/components/ShowRow';
 import { EmptyState, ErrorView, Loading, Poster, PosterCard, SectionHeader, Segmented } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
@@ -13,7 +14,7 @@ import { servicesOf } from '@/lib/services';
 import { loadTaste } from '@/lib/taste';
 import { getSchedule, getWebSchedule, searchPeople, searchShows, type Episode, type ListShow, type Show } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
-import { addDays, epDate, formatAirTime, formatDate, localDayKey, toISODate, uniqueBy, yearRange } from '@/lib/utils';
+import { addDays, epDate, formatAirTime, formatDate, localDayKey, toISODate, uniqueBy } from '@/lib/utils';
 import { useTracker } from '@/store/tracker';
 
 const PAST_DAYS = 3;
@@ -254,14 +255,14 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
       {picked.length > 0 && (
         <Rail title="Picked for you">
           {picked.map((s) => (
-            <SuggestionCard key={s.id} show={s} />
+            <ShowCard key={s.id} show={s} />
           ))}
         </Rail>
       )}
       {because.map((b) => (
         <Rail key={b.name} title={`Because you watch ${b.name}`}>
           {b.shows.map((s) => (
-            <SuggestionCard key={s.id} show={s} />
+            <ShowCard key={s.id} show={s} />
           ))}
         </Rail>
       ))}
@@ -314,19 +315,6 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
         />
       ))}
     </ScrollView>
-  );
-}
-
-function SuggestionCard({ show }: { show: ListShow }) {
-  return (
-    <PosterCard
-      id={show.id}
-      name={show.name}
-      titleLines={2}
-      image={show.image}
-      subtitle={yearRange(show)}
-      footer={<ServiceBadges services={servicesOf(show)} />}
-    />
   );
 }
 
