@@ -2,9 +2,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
-import type { MovieBrief } from '@/lib/movies';
+import { getMovies, type MovieBrief } from '@/lib/movies';
 import { isPreview } from '@/lib/preview';
 import { supabase } from '@/lib/supabase';
+import { addDays, toISODate } from '@/lib/utils';
 import { useSync } from '@/store/sync';
 
 // Apart from the shows, on the device and in the cloud, so neither can affect the other.
@@ -13,6 +14,7 @@ const PREFS_KEY = 'tvtracker:movie-order:v1';
 const TABLE = 'movie_state';
 const PUSH_DELAY = 1500;
 const POLL_INTERVAL = 2 * 60 * 1000;
+const DATES_INTERVAL = 6 * 60 * 60 * 1000;
 
 export interface SavedMovie extends Pick<MovieBrief, 'id' | 'title' | 'date' | 'poster'> {
   addedAt: number;
@@ -96,6 +98,7 @@ export function MoviesProvider({ children }: { children: ReactNode }) {
   }, [data, ready]);
 
   useMovieSync(data, dataRef, ready, setData);
+  useReleaseDates(dataRef, ready, setData);
 
   const change = useCallback((id: number, make: (old: SavedMovie | undefined) => SavedMovie) => {
     setData((d) => ({ ...d, [id]: make(d[id]) }));
@@ -211,6 +214,51 @@ function useMovieSync(data: MovieData, dataRef: { current: MovieData }, ready: b
     const t = setTimeout(sync, PUSH_DELAY);
     return () => clearTimeout(t);
   }, [data, userId, ready, sync]);
+}
+
+/**
+ * Looks up the release dates of movies still to come, because those often move. Only updates this device
+ * and leaves `changedAt` alone, so it can never win from something the user did on another one.
+ */
+function useReleaseDates(dataRef: { current: MovieData }, ready: boolean, setData: (change: (d: MovieData) => MovieData) => void) {
+  const { session } = useSync();
+  const userId = session?.user.id ?? null;
+  const last = useRef(0);
+
+  useEffect(() => {
+    if (!userId || !ready) return;
+    const refresh = async () => {
+      if (Date.now() - last.current < DATES_INTERVAL) return;
+      // Those that should just have come out too: they may have been postponed.
+      const since = toISODate(addDays(new Date(), -30));
+      const ids = Object.values(dataRef.current)
+        .filter((m) => !m.removed && !m.watchedAt && (!m.date || m.date >= since))
+        .map((m) => m.id)
+        .slice(0, 80);
+      if (ids.length === 0) return;
+      last.current = Date.now();
+      try {
+        const found = await getMovies(ids);
+        setData((d) => {
+          const moved = found.filter((m) => d[m.id] && m.date && m.date !== d[m.id].date);
+          if (moved.length === 0) return d;
+          return { ...d, ...Object.fromEntries(moved.map((m) => [m.id, { ...d[m.id], date: m.date }])) };
+        });
+      } catch {
+        // The saved dates are used until the next try.
+        last.current = 0;
+      }
+    };
+    // Not right away, so movies from the account have arrived.
+    const first = setTimeout(refresh, 4000);
+    const timer = setInterval(refresh, 10 * 60 * 1000);
+    const sub = AppState.addEventListener('change', (s) => s === 'active' && refresh());
+    return () => {
+      clearTimeout(first);
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [userId, ready, dataRef, setData]);
 }
 
 export function useMovies() {

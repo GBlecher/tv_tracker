@@ -34,7 +34,7 @@ export default function AccountScreen() {
       <SectionHeader title="Account & sync" />
       <SyncSection />
       {Platform.OS === 'web' && <RefreshSection />}
-      <SectionHeader title="Episode notifications" />
+      <SectionHeader title="Notifications" />
       <NotificationsSection />
       <SectionHeader title="Backup & restore" />
       <BackupSection />
@@ -68,14 +68,14 @@ function NotificationsSection() {
   return (
     <View style={styles.card}>
       <Text style={styles.muted}>
-        At 10 AM and 8 PM, get one notification if episodes of your shows came out since the last one. Nothing new, no
-        notification.
+        At 10 AM and 8 PM, get one notification if there is news since the last one: episodes of your shows or saved movies that came
+        out, and release dates that changed. Nothing new, no notification.
       </Text>
       {error && <Text style={[styles.muted, status !== 'unsupported' && { color: colors.danger }]}>{error}</Text>}
       {tested && !error && <Text style={styles.muted}>Test sent. It should arrive within a minute.</Text>}
       {status !== 'unsupported' && (
         <Button
-          title={busy ? 'One moment…' : enabled ? 'Turn off episode notifications' : 'Turn on episode notifications'}
+          title={busy ? 'One moment…' : enabled ? 'Turn off notifications' : 'Turn on notifications'}
           icon={enabled ? 'notifications-off-outline' : 'notifications-outline'}
           variant={enabled ? 'secondary' : 'primary'}
           onPress={() => {

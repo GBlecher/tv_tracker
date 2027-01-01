@@ -3,6 +3,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 import { MAIN_SERVICES } from './services';
 import { supabase } from './supabase';
 import type { TvImage } from './tvmaze';
+import { toISODate } from './utils';
 
 /** A movie as lists show it. IDs are TMDB's. */
 export interface MovieBrief {
@@ -97,7 +98,7 @@ export const moviePoster = (path: string | null): TvImage =>
   path ? { medium: `https://image.tmdb.org/t/p/w342${path}`, original: `https://image.tmdb.org/t/p/w780${path}` } : null;
 
 export const movieYear = (m: { date: string | null }) => m.date?.slice(0, 4) ?? '';
-export const isReleased = (m: { date: string | null }) => !!m.date && m.date <= new Date().toISOString().slice(0, 10);
+export const isReleased = (m: { date: string | null }) => !!m.date && m.date <= toISODate(new Date());
 
 /** TMDB's names for the services the app knows. */
 const SERVICE_NAMES: [RegExp, string][] = [

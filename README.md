@@ -66,9 +66,9 @@ Your followed shows and watched episodes are stored on the device. Go to **Profi
 
 New accounts must confirm their email by default. You can turn this off under **Authentication → Sign In / Providers → Email → Confirm email**.
 
-### Episode notifications
+### Notifications
 
-Turn them on under **Profile → Account, sync & backup → Episode notifications**. At 10 AM and 8 PM in the device's time zone you get at most one notification, covering unwatched episodes of your shows that came out since the previous one: "A new episode of X is out." for one, "You have new episodes out." for several, nothing when there are none. Opening the app doesn't cancel it.
+Turn them on under **Profile → Account, sync & backup → Notifications**. At 10 AM and 8 PM in the device's time zone you get at most one notification, covering unwatched episodes of your shows that came out since the previous one: "A new episode of X is out." for one, "You have new episodes out." for several, nothing when there are none. The same notification tells you when a saved movie comes out, when an episode or movie gets a different release date, and when a new season gets its first date. For that, the release dates at the previous notification are kept in `notification_devices.release_dates`. Opening the app doesn't cancel it.
 
 This works in the web app. On iPhone and iPad it has to be opened from the Home Screen (Safari → Share → Add to Home Screen). Installed iOS/Android builds also need an EAS project (`npx eas-cli@latest init`) with push credentials.
 

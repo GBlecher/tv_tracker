@@ -21,6 +21,8 @@ create table if not exists public.notification_devices (
 -- The web app's push subscription, and the time up to which episodes have been announced.
 alter table public.notification_devices add column if not exists web_push jsonb;
 alter table public.notification_devices add column if not exists last_digest_at timestamptz not null default now();
+-- Release dates as they were at the last notification, to notice when they change.
+alter table public.notification_devices add column if not exists release_dates jsonb;
 alter table public.notification_devices drop constraint if exists notification_devices_platform_check;
 alter table public.notification_devices
   add constraint notification_devices_platform_check check (platform in ('ios', 'android', 'web'));

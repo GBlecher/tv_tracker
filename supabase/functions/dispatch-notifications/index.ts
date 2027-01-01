@@ -1,6 +1,6 @@
 // Sends at most one notification at 10:00 and one at 20:00 in each device's own time zone, covering
-// the episodes that came out since the previous one. Called every 15 minutes by supabase/notifications.sql.
-import { createClient } from 'npm:@supabase/supabase-js@2';
+// the episodes and movies that came out since the previous one and any release dates that changed. Called every 15 minutes by supabase/notifications.sql.
+import { createClient, type SupabaseClient } from 'npm:@supabase/supabase-js@2';
 
 const DEVICES = 'notification_devices';
 const SETTINGS = 'notification_settings';
@@ -11,6 +11,7 @@ const DAY = 24 * 60 * 60 * 1000;
 
 interface TvMazeEpisode {
   id: number;
+  season: number;
   number: number | null;
   airdate: string;
   airstamp: string | null;
@@ -19,8 +20,23 @@ interface WebPushSubscription {
   endpoint: string;
   keys: { p256dh: string; auth: string };
 }
+/** Release dates as they were at the previous digest, to notice when they change. */
+interface Releases {
+  /** By show, its episodes still to come and when. */
+  shows: Record<string, Record<string, string>>;
+  movies: Record<string, string | null>;
+}
+interface SavedMovie {
+  id: number;
+  title: string;
+  date: string | null;
+  addedAt: number;
+  watchedAt: number | null;
+  removed?: boolean;
+}
 interface DeviceRow {
   device_id: string;
+  user_id: string;
   expo_push_token: string | null;
   web_push: WebPushSubscription | null;
   platform: 'ios' | 'android' | 'web';
@@ -28,6 +44,7 @@ interface DeviceRow {
   followed_shows: { id: number; name: string; addedAt: number }[];
   watched_episode_ids: number[];
   last_digest_at: string;
+  release_dates: Releases | null;
 }
 interface Settings {
   cron_secret: string;
@@ -114,6 +131,134 @@ async function newEpisodes(device: DeviceRow, from: number, to: number) {
     });
   }
   return found;
+}
+
+/** Small corrections to a time aren't worth a notification. */
+const MIN_SHIFT = 15 * 60 * 1000;
+
+const sameDay = (a: number, b: number, timeZone: string) =>
+  new Date(a).toLocaleDateString('en-GB', { timeZone }) === new Date(b).toLocaleDateString('en-GB', { timeZone });
+function dayText(at: number, timeZone: string, now: number) {
+  const far = Math.abs(at - now) > 300 * DAY;
+  return new Date(at).toLocaleDateString('en-GB', { timeZone, weekday: 'short', day: 'numeric', month: 'short', year: far ? 'numeric' : undefined });
+}
+const clock = (at: number, timeZone: string) =>
+  new Date(at).toLocaleTimeString('en-GB', { timeZone, hour: '2-digit', minute: '2-digit' });
+
+/** What changed in the episodes still to come, at most one line per show, and how they stand now. */
+async function showChanges(device: DeviceRow, now: number) {
+  const zone = device.time_zone;
+  const watched = new Set(device.watched_episode_ids ?? []);
+  const dates: Releases['shows'] = {};
+  const changes: Message[] = [];
+  for (const show of Array.isArray(device.followed_shows) ? device.followed_shows : []) {
+    const episodes = (await fetchEpisodes(show.id)).sort((a, b) => a.season - b.season || a.number! - b.number!);
+    const coming = episodes.filter((e) => airedAt(e) > now);
+    dates[show.id] = Object.fromEntries(coming.map((e) => [e.id, new Date(airedAt(e)).toISOString()]));
+
+    const old = device.release_dates?.shows?.[show.id];
+    if (!old) continue; // Nothing to compare with yet.
+    for (const e of episodes) {
+      if (watched.has(e.id)) continue;
+      const before = old[e.id] ? Date.parse(old[e.id]) : null;
+      const at = airedAt(e);
+      const name = `${show.name} S${e.season} E${e.number}`;
+      let body: string | null = null;
+      if (before !== null && !Number.isFinite(at)) body = `${name} no longer has a date. It was ${dayText(before, zone, now)}.`;
+      else if (before !== null && at > now && Math.abs(at - before) >= MIN_SHIFT)
+        body = sameDay(at, before, zone)
+          ? `${name} is now at ${clock(at, zone)} on ${dayText(at, zone, now)} (was ${clock(before, zone)}).`
+          : `${name} is now on ${dayText(at, zone, now)} (was ${dayText(before, zone, now)}).`;
+      else if (before === null && at > now && e.number === 1) body = `${show.name} season ${e.season} starts on ${dayText(at, zone, now)}.`;
+      if (!body) continue;
+      changes.push({ title: before === null ? 'New season date' : 'Release date changed', body, path: `/episode/${e.id}` });
+      break;
+    }
+  }
+  return { dates, changes };
+}
+
+/** Saved movies that came out in (from, to], release dates that changed, and how they stand now. */
+export function movieNews(
+  movies: SavedMovie[],
+  current: Map<number, string | null>,
+  old: Releases['movies'] | undefined,
+  timeZone: string,
+  from: number,
+  to: number
+) {
+  const dates: Releases['movies'] = {};
+  const out: Message[] = [];
+  const changes: Message[] = [];
+  const day = (iso: string) => dayText(Date.parse(`${iso}T12:00:00Z`), 'UTC', to);
+  for (const m of movies) {
+    const date = current.has(m.id) ? current.get(m.id)! : old?.[m.id] !== undefined ? old[m.id] : m.date;
+    dates[m.id] = date;
+    const path = `/movie/${m.id}`;
+    const at = date ? zonedTime(timeZone, new Date(`${date}T00:00:00Z`), 0) : null;
+    if (at !== null && at > from && at <= to && m.addedAt < at) out.push({ title: 'New movie', body: `${m.title} is out.`, path });
+    else if (old && m.id in old && old[m.id] !== date && (at === null || at > to)) {
+      const was = old[m.id];
+      changes.push({
+        title: was ? 'Release date changed' : 'Release date announced',
+        body: !date
+          ? `${m.title} no longer has a release date. It was ${day(was!)}.`
+          : was
+            ? `${m.title} now comes out on ${day(date)} (was ${day(was)}).`
+            : `${m.title} comes out on ${day(date)}.`,
+        path,
+      });
+    }
+  }
+  return { dates, out, changes };
+}
+
+/** Unwatched movies on the user's list that may still come out or be postponed. */
+async function comingMovies(admin: SupabaseClient, userId: string, now: number) {
+  const { data, error } = await admin.from('movie_state').select('data').eq('user_id', userId).maybeSingle();
+  if (error) throw new Error(error.message);
+  const since = new Date(now - 30 * DAY).toISOString().slice(0, 10);
+  return (Object.values(data?.data ?? {}) as SavedMovie[]).filter(
+    (m) => m && Number.isSafeInteger(m.id) && typeof m.title === 'string' && !m.removed && !m.watchedAt && (!m.date || m.date >= since)
+  );
+}
+
+async function currentMovieDates(ids: number[], cronSecret: string) {
+  const found = new Map<number, string | null>();
+  for (let i = 0; i < ids.length; i += 80) {
+    const response = await fetch(`${Deno.env.get('SUPABASE_URL')}/functions/v1/movies`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-cron-secret': cronSecret },
+      body: JSON.stringify({ action: 'many', ids: ids.slice(i, i + 80) }),
+    });
+    if (!response.ok) throw new Error(`The movies function returned ${response.status}`);
+    for (const m of ((await response.json()) as { movies: { id: number; date: string | null }[] }).movies) found.set(m.id, m.date);
+  }
+  return found;
+}
+
+/** Movies never stand in the way of the episodes: when something fails, their dates are compared next time. */
+async function movieDigest(admin: SupabaseClient, device: DeviceRow, from: number, to: number, cronSecret: string) {
+  const old = device.release_dates?.movies;
+  try {
+    const movies = await comingMovies(admin, device.user_id, to);
+    const current = await currentMovieDates(movies.map((m) => m.id), cronSecret).catch((error) => {
+      console.error('Could not check movie dates:', error.message);
+      return new Map<number, string | null>();
+    });
+    return movieNews(movies, current, old, device.time_zone, from, to);
+  } catch (error) {
+    console.error('Could not load movies:', error instanceof Error ? error.message : error);
+    return { dates: old ?? {}, out: [], changes: [] };
+  }
+}
+
+/** Everything in one notification: a newer one replaces the last, and two at once would be one too many. */
+export function combine(parts: Message[]): Message | null {
+  if (parts.length <= 1) return parts[0] ?? null;
+  const shown = parts.slice(0, parts.length > 4 ? 3 : 4).map((p) => p.body);
+  if (parts.length > 4) shown.push(`And ${parts.length - 3} more.`);
+  return { title: 'TV Tracker', body: shown.join('\n'), path: '/calendar' };
 }
 
 export function digestMessage(episodes: { episodeId: number; showName: string }[]): Message | null {
@@ -256,7 +401,7 @@ Deno.serve(async (request) => {
   for (let from = 0; ; from += 500) {
     let query = admin
       .from(DEVICES)
-      .select('device_id, expo_push_token, web_push, platform, time_zone, followed_shows, watched_episode_ids, last_digest_at')
+      .select('device_id, user_id, release_dates, expo_push_token, web_push, platform, time_zone, followed_shows, watched_episode_ids, last_digest_at')
       .eq('enabled', true);
     if (testDeviceId) query = query.eq('device_id', testDeviceId);
     const { data, error } = await query.order('device_id').range(from, from + 499);
@@ -275,7 +420,7 @@ Deno.serve(async (request) => {
     admin.from(DEVICES).update({ ...change, updated_at: new Date(now).toISOString() }).eq('device_id', id);
 
   for (const device of devices) {
-    let undo: string | null = null;
+    let undo: Pick<DeviceRow, 'last_digest_at' | 'release_dates'> | null = null;
     try {
       if (testDeviceId) {
         await send(device, { title: 'TV Tracker', body: 'Notifications are working.', path: '/' }, settings);
@@ -285,22 +430,28 @@ Deno.serve(async (request) => {
       const due = latestDigestTime(device.time_zone, now);
       const from = Date.parse(device.last_digest_at);
       if (from >= due || now - due > MAX_LATE) continue;
-      const message = digestMessage(await newEpisodes(device, from, due));
+      const episodes = digestMessage(await newEpisodes(device, from, due));
+      const shows = await showChanges(device, due);
+      const movies = await movieDigest(admin, device, from, due, settings.cron_secret);
+      const message = combine([...(episodes ? [episodes] : []), ...movies.out, ...shows.changes, ...movies.changes]);
 
       // Claim this digest before sending, so an overlapping run can't send it twice.
-      const { data: claimed, error } = await setDevice(device.device_id, { last_digest_at: new Date(due).toISOString() })
+      const { data: claimed, error } = await setDevice(device.device_id, {
+        last_digest_at: new Date(due).toISOString(),
+        release_dates: { shows: shows.dates, movies: movies.dates },
+      })
         .eq('last_digest_at', device.last_digest_at)
         .select('device_id');
       if (error) throw new Error(error.message);
       if (!claimed.length || !message) continue;
-      undo = device.last_digest_at;
+      undo = { last_digest_at: device.last_digest_at, release_dates: device.release_dates };
       await send(device, message, settings);
       sent++;
     } catch (error) {
       if (error instanceof GoneError) {
         await setDevice(device.device_id, { enabled: false, web_push: null, expo_push_token: null });
       } else if (undo) {
-        await setDevice(device.device_id, { last_digest_at: undo }); // Try again in 15 minutes.
+        await setDevice(device.device_id, undo); // Try again in 15 minutes.
       }
       const reason = error instanceof Error ? error.message : String(error);
       console.error(`Notification for ${device.device_id} failed:`, reason);
