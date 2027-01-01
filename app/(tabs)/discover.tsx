@@ -1,10 +1,11 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Link } from 'expo-router';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AllShows } from '@/components/AllShows';
 import { DiscoverFilterBar, NoMatches, useDiscoverFilters, type DiscoverFilterState } from '@/components/DiscoverFilters';
+import { PullToRefresh } from '@/components/PullToRefresh';
 import { ShowCard } from '@/components/ShowCard';
 import { ShowRow } from '@/components/ShowRow';
 import { EmptyState, ErrorView, Loading, Poster, SectionHeader, Segmented } from '@/components/ui';
@@ -196,14 +197,25 @@ function useFollowedIds() {
 function ForYou({ filters }: { filters: DiscoverFilterState }) {
   const { ready, isFollowing } = useTracker();
   const ids = useFollowedIds();
+  const loaded = useRef(false);
   // Without the suggestions (offline, or no show list set up) the page still shows what's on.
   const { data, error, loading, reload } = useAsync(
     async () => {
       if (!ready) return undefined;
-      const [onNow, taste] = await Promise.all([loadDiscover(), ids.length > 0 ? loadTaste(ids).catch(() => null) : null]);
+      const [onNow, taste] = await Promise.all([
+        loadDiscover(),
+        ids.length === 0
+          ? null
+          : loadTaste(ids).catch((e) => {
+              // A failed refresh keeps the suggestions that are already there.
+              if (loaded.current) throw e;
+              return null;
+            }),
+      ]);
+      loaded.current = !!taste;
       return { ...onNow, taste };
     },
-    // Not on every change: adding a show shouldn't rebuild the page under the user's finger.
+    // Not on every change: adding a show shouldn't rebuild the page under the user's finger. They pull down for that.
     [ready]
   );
   const { matches } = filters;
@@ -230,7 +242,7 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
     return uniqueBy<ListShow>([...suggested, ...personal.trending, ...episodes.map((e) => e.show!)], (s) => s.id);
   }, [personal]);
 
-  if (error) return <ErrorView error={error} onRetry={reload} />;
+  if (error && !data) return <ErrorView error={error} onRetry={reload} />;
   if (!data || !personal) return <Loading label={loading ? 'Finding shows for you…' : undefined} />;
 
   const fits = (e: Episode) => matches(e.show);
@@ -249,7 +261,12 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
   const visible = (list: unknown[]) => list.length > 0 || (!filters.active && !data.taste);
 
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+    <PullToRefresh
+      refreshing={loading}
+      onRefresh={reload}
+      contentContainerStyle={{ paddingBottom: 32 }}
+      keyboardShouldPersistTaps="handled">
+      {error && <Text style={styles.failed}>Couldn&apos;t refresh. Check your connection and pull down again.</Text>}
       <DiscoverFilterBar state={filters} shows={shows} />
       {nothing && filters.active && <NoMatches onClear={filters.clear} />}
       {ids.length === 0 && (
@@ -311,7 +328,7 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
           meta={`${formatAirTime(e) || 'Today'} · S${e.season}E${e.number}${e.name ? ` · ${e.name}` : ''}`}
         />
       ))}
-    </ScrollView>
+    </PullToRefresh>
   );
 }
 
@@ -363,6 +380,7 @@ const styles = StyleSheet.create({
   hList: { paddingHorizontal: 16, gap: 12 },
   personName: { color: colors.text, fontSize: 12, textAlign: 'center', marginTop: 6 },
   muted: { color: colors.muted },
+  failed: { color: colors.danger, fontSize: 14, paddingHorizontal: 16, paddingTop: 10 },
   tip: { color: colors.muted, fontSize: 13, fontStyle: 'italic', paddingHorizontal: 16 },
   badge: {
     position: 'absolute',

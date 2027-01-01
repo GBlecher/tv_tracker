@@ -29,7 +29,7 @@ Detail screens: **Show** (summary, seasons/episodes with watch toggles, cast & c
 
 A show with more than three seasons folds them into one row. Below the seasons, *Related series* lists spin-offs and sister shows, from a list of families in `lib/related.ts` based on TVmaze's relation pages (its API has no such data), plus shows with the same "Title: Subtitle" pattern.
 
-*You might also like* comes below that, with up to 12 similar shows: handpicked ones (`lib/picks.ts`), others by the same creators, then the closest matches by category, popularity, rating and age. Shows you follow are left out. Discover's *For you* uses the same suggestions for all your shows (`lib/taste.ts`). Both only read your list.
+*You might also like* comes below that, with up to 12 similar shows: handpicked ones (`lib/picks.ts`), others by the same creators, then the closest matches by category, popularity, rating and age. Shows you follow are left out. Discover's *For you* uses the same suggestions for all your shows (`lib/taste.ts`); pull it down to rebuild them after changes. Both only read your list.
 
 **Hold down a suggested show** for a menu: *Add to my shows*, *Not for me* and *Watch trailer*. *Not for me* hides the show and moves similar ones down (`lib/rejections.ts`); several of one kind push that kind out. It can be undone from the message that follows or under *Profile → Not for me*. The list is stored on the device only, apart from your shows and progress.
 
