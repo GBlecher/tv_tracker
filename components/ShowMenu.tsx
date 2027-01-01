@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Poster } from '@/components/ui';
@@ -174,9 +174,11 @@ export function useShowMenu() {
   return open;
 }
 
+const noOutline = Platform.select({ web: { outlineStyle: 'none' } as unknown as ViewStyle, default: {} });
+
 const styles = StyleSheet.create({
   // Browsers focus it when the menu opens and would draw a white outline.
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', outlineWidth: 0 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.6)', ...noOutline },
   sheet: {
     width: '100%',
     maxWidth: 600,
