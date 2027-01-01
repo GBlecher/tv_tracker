@@ -3,6 +3,7 @@ import { Image } from 'expo-image';
 import { Link, type Href } from 'expo-router';
 import { ReactNode, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import Animated, { useReducedMotion } from 'react-native-reanimated';
 
 import { colors, radius } from '@/constants/theme';
 import type { TvImage } from '@/lib/tvmaze';
@@ -262,16 +263,31 @@ export function Segmented<T extends string>({
   value: T;
   onChange: (v: T) => void;
 }) {
+  const still = useReducedMotion();
+  const index = Math.max(0, options.findIndex((o) => o.value === value));
   return (
-    <View style={styles.segmented}>
+    <View role="tablist" style={styles.segmented}>
+      <View style={styles.segmentTrack}>
+        <Animated.View
+          style={[
+            styles.segmentThumb,
+            { width: `${100 / options.length}%`, transform: [{ translateX: `${index * 100}%` }] },
+            !still && { transitionProperty: 'transform', transitionDuration: 320, transitionTimingFunction: 'ease-out' },
+          ]}
+        />
+      </View>
       {options.map((o) => {
         const active = o.value === value;
         return (
-          <Pressable
-            key={o.value}
-            onPress={() => onChange(o.value)}
-            style={[styles.segment, active && { backgroundColor: colors.accent }]}>
-            <Text style={[styles.segmentText, active && { color: colors.onAccent }]}>{o.label}</Text>
+          <Pressable key={o.value} onPress={() => onChange(o.value)} role="tab" aria-selected={active} style={styles.segment}>
+            <Animated.Text
+              style={[
+                styles.segmentText,
+                { color: active ? colors.onAccent : colors.muted },
+                !still && { transitionProperty: 'color', transitionDuration: 320 },
+              ]}>
+              {o.label}
+            </Animated.Text>
           </Pressable>
         );
       })}
@@ -309,7 +325,7 @@ export const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(14,14,17,0.8)',
+    backgroundColor: 'rgba(10,17,46,0.8)',
   },
   dropdown: { backgroundColor: colors.card, borderRadius: radius.lg, overflow: 'hidden' },
   dropdownHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
@@ -350,6 +366,8 @@ export const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginVertical: 12,
   },
+  segmentTrack: { position: 'absolute', top: 4, bottom: 4, left: 4, right: 4, pointerEvents: 'none' },
+  segmentThumb: { height: '100%', borderRadius: 999, backgroundColor: colors.accent },
   segment: { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: 'center' },
   segmentText: { color: colors.muted, fontWeight: '700', fontSize: 14 },
   chip: {

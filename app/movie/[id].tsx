@@ -51,7 +51,7 @@ function Hero({ movie, earlier }: { movie: Movie; earlier: MovieBrief[] }) {
     <View>
       <View style={styles.hero}>
         {poster && <Image source={{ uri: poster.original }} style={StyleSheet.absoluteFill} blurRadius={30} contentFit="cover" />}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(14,14,17,0.7)' }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,17,46,0.7)' }]} />
         <Poster image={poster} width={120} original icon="film-outline" />
         <View style={{ flex: 1, gap: 6 }}>
           <Text style={styles.title}>{movie.title}</Text>

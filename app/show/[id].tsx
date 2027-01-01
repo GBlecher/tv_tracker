@@ -11,6 +11,7 @@ import { FinishedBanner } from '@/components/Finished';
 import { PersonRow } from '@/components/PersonRow';
 import { useRemoveShow } from '@/components/ShowMenu';
 import { RelatedShows, SimilarShows } from '@/components/RelatedShows';
+import { SwitchView } from '@/components/SwitchView';
 import { Button, Dropdown, ErrorView, Loading, Poster, ProgressBar, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkNow, useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
@@ -49,15 +50,17 @@ export default function ShowScreen() {
           { value: 'cast', label: 'Cast & Crew' },
         ]}
       />
-      {tab === 'episodes' && (
-        <>
-          <Seasons show={show} episodes={episodes} />
-          <RelatedShows show={show} />
-          <SimilarShows show={show} />
-        </>
-      )}
-      {tab === 'about' && <About show={show} />}
-      {tab === 'cast' && <Cast show={show} />}
+      <SwitchView id={tab} order={['episodes', 'about', 'cast']} inline>
+        {tab === 'episodes' && (
+          <>
+            <Seasons show={show} episodes={episodes} />
+            <RelatedShows show={show} />
+            <SimilarShows show={show} />
+          </>
+        )}
+        {tab === 'about' && <About show={show} />}
+        {tab === 'cast' && <Cast show={show} />}
+      </SwitchView>
     </ScrollView>
   );
 }
@@ -78,7 +81,7 @@ function Hero({ show, episodes }: { show: Show; episodes: Episode[] }) {
         {show.image && (
           <Image source={{ uri: show.image.original }} style={StyleSheet.absoluteFill} blurRadius={30} contentFit="cover" />
         )}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(14,14,17,0.7)' }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,17,46,0.7)' }]} />
         <Poster image={show.image} width={120} original />
         <View style={{ flex: 1, gap: 6 }}>
           <Text style={styles.title}>{show.name}</Text>
