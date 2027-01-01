@@ -15,7 +15,7 @@ interface Collapse {
 const CollapseContext = createContext<Collapse | null>(null);
 
 // Close to the real height, so nothing jumps when it has been measured.
-const FIRST_GUESS = 190;
+const FIRST_GUESS = 213;
 
 /**
  * A screen whose top bar moves away with the page when scrolling down, and comes back at the same pace

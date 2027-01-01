@@ -28,8 +28,8 @@ export default function TabLayout() {
         // Disable the static render of the header on web to prevent a hydration error.
         headerShown: useClientOnlyValue(false, true),
       }}>
-      <Tabs.Screen name="index" options={{ title: 'Shows', tabBarIcon: icon('tv', 'tv-outline') }} />
-      <Tabs.Screen name="movies" options={{ title: 'Movies', headerShown: false, tabBarIcon: icon('film', 'film-outline') }} />
+      <Tabs.Screen name="index" options={{ title: 'TV series', tabBarIcon: icon('tv', 'tv-outline') }} />
+      <Tabs.Screen name="movies" options={{ title: 'Movies', tabBarIcon: icon('film', 'film-outline') }} />
       <Tabs.Screen
         name="discover"
         // Has its own title, which moves away when scrolling.
