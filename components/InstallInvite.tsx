@@ -8,7 +8,8 @@ import { colors, radius } from '@/constants/theme';
 import {
   canPrompt,
   installWay,
-  isChrome,
+  moveToChrome,
+  needsChrome,
   openInChrome,
   openInSafari,
   promptInstall,
@@ -36,7 +37,16 @@ export function InstallProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setWay(installWay());
     let here = true;
-    shouldAsk().then((ask) => here && ask && setOpen(ask === 'go' ? 'waiting' : 'ask'));
+    (async () => {
+      const ask = await shouldAsk();
+      if (!here || !ask) return;
+      if (ask === 'go') return setOpen('waiting');
+      if (needsChrome()) setOpen('moving');
+      const moved = await moveToChrome();
+      if (!here) return;
+      if (moved) rememberAsked();
+      setOpen(moved ? null : 'ask');
+    })();
     const installed = () => rememberAsked();
     window.addEventListener?.('appinstalled', installed);
     return () => {
@@ -56,6 +66,7 @@ export function InstallProvider({ children }: { children: ReactNode }) {
       <Modal visible={!!open && !!way} animationType="fade" onRequestClose={close}>
         {way && open && <Invite
             way={way}
+            key={open === 'moving' ? open : 'page'}
             first={open}
             onClose={close}
             onBrowser={() => {
@@ -68,12 +79,12 @@ export function InstallProvider({ children }: { children: ReactNode }) {
   );
 }
 
-type Stage = 'ask' | 'waiting' | 'steps' | 'done' | 'failed';
+type Stage = 'moving' | 'ask' | 'waiting' | 'steps' | 'done' | 'failed';
 
 /** Starts the download straight from a tap. Returns what to show next, or null to leave things as they are. */
 async function begin(way: InstallWay): Promise<Stage | null> {
   // Samsung's browser often never offers it. Chrome does, so don't wait.
-  if (way === 'chrome' || (way === 'prompt' && !canPrompt() && /Android/.test(navigator.userAgent) && !isChrome())) {
+  if (way === 'chrome' || needsChrome()) {
     openInChrome();
     return null;
   }
@@ -135,6 +146,7 @@ function Invite({
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
       <Image source={{ uri: '/icon-192.png' }} style={styles.icon} />
+      {stage === 'moving' && <ActivityIndicator size="large" color={colors.accent} />}
       {stage === 'ask' && (
         <>
           <Text role="heading" style={styles.title}>

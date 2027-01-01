@@ -78,7 +78,7 @@ New accounts must confirm their email by default. You can turn this off under **
 
 ### Installing and sharing
 
-The first time someone opens the link in a browser, the app asks whether to download it as a web app or continue in the browser (`components/InstallInvite.tsx`, `lib/install.ts`). In Chrome, Samsung Internet and desktop Edge the button opens the browser's own install window, usually at once. Other Android browsers only make bookmarks, so there the button carries on in Chrome. Apple's browsers don't allow such a button and get short steps. Private windows can't install web apps. It asks once; later it is under **Profile → Download as a web app**, next to **Share TV Tracker**.
+The first time someone opens the link in a browser, the app asks whether to download it as a web app or continue in the browser (`components/InstallInvite.tsx`, `lib/install.ts`). In Chrome, Samsung Internet and desktop Edge the button opens the browser's own install window, usually at once. Other Android browsers only make bookmarks, so a new visitor is moved to Chrome before the question, or with the button when the browser doesn't allow that. Apple's browsers don't allow such a button and get short steps. Private windows can't install web apps. It asks once; later it is under **Profile → Download as a web app**, next to **Share TV Tracker**.
 
 After that choice the system's own notification question opens, without a question from the app first: in the browser with the tap on *Continue in the browser*, in the installed app when it is first opened (iPhones only allow it on the first tap). It is shown once. When allowed, notifications turn on by themselves after signing in, or with the first show if **Anonymous sign-ins** are enabled in Supabase.
 

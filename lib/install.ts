@@ -14,6 +14,8 @@ declare global {
 const ASK_HASH = '#install';
 /** Someone who already tapped Download in another browser. */
 const GO_HASH = '#download';
+/** There is no Chrome to move to. */
+const STAY_HASH = '#here';
 const KEY = 'tvtracker:install-asked:v1';
 export const APP_URL = 'https://tv-tracker-r2b5.onrender.com';
 const onWeb = Platform.OS === 'web' && typeof window !== 'undefined';
@@ -74,7 +76,7 @@ export async function promptInstall(): Promise<'accepted' | 'dismissed' | null> 
 export async function shouldAsk(): Promise<boolean | 'go'> {
   if (!installWay()) return false;
   if (window.location.hash === GO_HASH) return 'go';
-  if (window.location.hash === ASK_HASH) return true;
+  if ([ASK_HASH, STAY_HASH].includes(window.location.hash)) return true;
   if (window.location.hash) return false;
   try {
     if (localStorage.getItem(KEY)) return false;
@@ -90,7 +92,7 @@ export async function shouldAsk(): Promise<boolean | 'go'> {
   return true;
 }
 export function rememberAsked() {
-  if ([ASK_HASH, GO_HASH].includes(window.location.hash)) window.history.replaceState(window.history.state, '', window.location.pathname);
+  if ([ASK_HASH, GO_HASH, STAY_HASH].includes(window.location.hash)) window.history.replaceState(window.history.state, '', window.location.pathname);
   try {
     localStorage.setItem(KEY, String(Date.now()));
   } catch {
@@ -98,10 +100,44 @@ export function rememberAsked() {
   }
 }
 
+const chromeLink = (hash: string, without: string) =>
+  `intent://${window.location.host}${window.location.pathname}${hash}#Intent;scheme=https;package=com.android.chrome;${without}end`;
 /** Carries on in Chrome, which can install the app. Without Chrome, its page in the Play Store opens. */
 export const openInChrome = () => {
-  window.location.href = `intent://${window.location.host}${window.location.pathname}${GO_HASH}#Intent;scheme=https;package=com.android.chrome;end`;
+  window.location.href = chromeLink(GO_HASH, '');
 };
+
+/** An Android browser that hasn't offered to install: Samsung's small window inside other apps, Firefox, … */
+export const needsChrome = () => onWeb && /Android/.test(agent()) && !isChrome() && !canPrompt();
+/** Nothing of the user's is kept in this browser yet, so they lose sight of nothing by moving to Chrome. */
+function isEmpty() {
+  const saved = JSON.parse(localStorage.getItem('tvtracker:v1') ?? '{}') as { shows?: object };
+  const signedIn = Object.keys(localStorage).some((k) => /^sb-.*-auth-token$/.test(k));
+  return !signedIn && Object.keys(saved.shows ?? {}).length === 0;
+}
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * Moves a new visitor to Chrome without a tap, so that the question is only asked there. Resolves false when
+ * the browser doesn't allow that, and the question has to be asked here after all.
+ */
+export async function moveToChrome() {
+  try {
+    if (!needsChrome() || window.location.hash === STAY_HASH) return false;
+    if (window.location.hash !== ASK_HASH && !isEmpty()) return false;
+    if ('onbeforeinstallprompt' in window) await wait(1000); // It may still offer it itself.
+    if (!needsChrome()) return false;
+    let left = document.hidden;
+    const leaving = () => (left ||= document.hidden);
+    document.addEventListener('visibilitychange', leaving);
+    const here = window.location.origin + window.location.pathname + STAY_HASH;
+    window.location.href = chromeLink(ASK_HASH, `S.browser_fallback_url=${encodeURIComponent(here)};`);
+    await wait(1500);
+    document.removeEventListener('visibilitychange', leaving);
+    return left;
+  } catch {
+    return false;
+  }
+}
 /** From inside another iPhone app. */
 export const openInSafari = () => {
   window.location.href = `x-safari-https://${window.location.host}${window.location.pathname}`;
