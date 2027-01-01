@@ -12,7 +12,7 @@ import { useTracker } from '@/store/tracker';
 
 const TYPES = ['Scripted', 'Animation', 'Reality', 'Documentary', 'Talk Show', 'Game Show', 'Variety', 'News', 'Sports'];
 const RATINGS = [6, 7, 8];
-const LANGUAGES = ['English', 'Hebrew', 'Spanish', 'French', 'German', 'Italian', 'Turkish', 'Korean', 'Japanese', 'Hindi'];
+const LANGUAGES = ['English', 'Hebrew', 'Spanish', 'French', 'German', 'Italian', 'Russian', 'Turkish', 'Korean', 'Japanese', 'Chinese', 'Hindi'];
 
 const YEAR = new Date().getFullYear();
 export const RELEASED: { label: string; years: [number | null, number | null] }[] = [

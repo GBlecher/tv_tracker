@@ -56,13 +56,14 @@ export interface CatalogQuery {
 
 export const PAGE_SIZE = 30;
 // A 10 from a handful of fans shouldn't top the list. Popularity stands in for the number of votes.
-const MIN_WEIGHT_FOR_RATING = 70;
+const MIN_WEIGHT_FOR_RATING = 95;
 
 /** One page of every show that fits. The first page also counts them. */
 export async function browseShows(q: CatalogQuery, page: number): Promise<{ shows: ListShow[]; total: number | null }> {
   let query = client()
     .from('catalog_shows')
     .select(COLUMNS, page === 0 ? { count: 'exact' } : undefined);
+  query = query.not('genres', 'cs', '{Adult}');
   if (q.genres.length > 0) query = query.overlaps('genres', q.genres);
   if (q.type) query = query.eq('type', q.type);
   if (q.minRating != null) query = query.gte('rating', q.minRating);
