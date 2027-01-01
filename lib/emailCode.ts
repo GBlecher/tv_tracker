@@ -27,15 +27,19 @@ export async function copiedCode() {
   }
 }
 
+export type CodePurpose = 'signin' | 'password';
+
 /**
- * The email's button opens /account#reset=CODE&email=ADDRESS. The part after # stays in the browser.
- * It is only filled in, never sent by itself, so that email scanners opening the link can't use it up.
+ * The button in the emails opens /account#signin=CODE&email=ADDRESS, or #reset= for a new password. The part
+ * after # stays in the browser. It is only filled in, never sent by itself, so that email scanners opening
+ * the link can't use it up.
  */
-export function takeResetLink() {
+export function takeCodeLink(): { purpose: CodePurpose; code: string; email: string } | null {
   if (Platform.OS !== 'web' || typeof window === 'undefined') return null;
   const params = new URLSearchParams(window.location.hash.slice(1).replace(/\+/g, '%2B'));
-  const code = asCode(params.get('reset') ?? '');
+  const signin = asCode(params.get('signin') ?? '');
+  const code = signin ?? asCode(params.get('reset') ?? '');
   if (!code) return null;
   window.history.replaceState(window.history.state, '', window.location.pathname);
-  return { code, email: params.get('email') ?? '' };
+  return { purpose: signin ? 'signin' : 'password', code, email: params.get('email') ?? '' };
 }

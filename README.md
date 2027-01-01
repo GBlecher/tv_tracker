@@ -70,6 +70,8 @@ Your followed shows and watched episodes are stored on the device. Go to **Profi
 2. Supabase → **Authentication → Emails → SMTP Settings**: turn on custom SMTP. Sender email and username: the Gmail address. Sender name: `TV Tracker`. Host: `smtp.gmail.com`. Port: `465`. Password: the app password, without spaces.
 3. **Authentication → Emails → Reset password**: set the subject to `{{ .Token }} is your TV Tracker code` and paste [supabase/templates/recovery.html](supabase/templates/recovery.html) as the message (it contains the app's address).
 
+4. For *Email me a code instead* (signing in without a password), do the same under **Magic link** with [supabase/templates/magic_link.html](supabase/templates/magic_link.html).
+
 To send from another address later, change only the SMTP settings. Nothing about the sender is in the app. Never put the app password in this repository.
 
 New accounts must confirm their email by default. You can turn this off under **Authentication → Sign In / Providers → Email → Confirm email**.

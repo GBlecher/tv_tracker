@@ -4,26 +4,31 @@ import { AppState, StyleSheet, Text, TextInput, View } from 'react-native';
 import { PasswordInput } from '@/components/PasswordInput';
 import { Button } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
-import { canPaste, copiedCode, pasteCode } from '@/lib/resetCode';
+import { canPaste, copiedCode, pasteCode, type CodePurpose } from '@/lib/emailCode';
 import { useSync } from '@/store/sync';
 
 const MIN_LENGTH = 6;
 const NOT_SET_UP = "The email couldn't be sent. Sending email may not be set up correctly in Supabase yet.";
 
-/** Sets a new password with a code sent by email. Works signed out (forgotten) and signed in (to change it). */
-export function PasswordReset({
+/**
+ * Signs in with a code sent by email, or sets a new password with one. A new password works signed out
+ * (forgotten) and signed in (to change it).
+ */
+export function EmailCode({
+  purpose,
   email: known,
   code: given,
   onDone,
   onCancel,
 }: {
+  purpose: CodePurpose;
   email: string;
   /** From the button in the email. */
   code?: string;
   onDone: () => void;
   onCancel: () => void;
 }) {
-  const { email: signedInAs, sendResetCode, checkResetCode, setPassword } = useSync();
+  const { email: signedInAs, sendCode, checkCode, setPassword } = useSync();
   const [email, setEmail] = useState(signedInAs ?? known);
   // A code for someone else's account would switch to that one, so it only counts for this one.
   const fits = !!given && !!known && (!signedInAs || signedInAs.toLowerCase() === known.toLowerCase());
@@ -33,7 +38,7 @@ export function PasswordReset({
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(
-    fits ? { text: `Your code for ${known} is filled in. Tap Continue.` } : null
+    fits ? { text: `Your code for ${known} is filled in. Tap ${purpose === 'signin' ? 'Sign in' : 'Continue'}.` } : null
   );
 
   const run = async (action: () => Promise<void>) => {
@@ -53,7 +58,7 @@ export function PasswordReset({
   const send = () => {
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) return fail('Enter the email address of your account.');
     return run(async () => {
-      await sendResetCode(email);
+      await sendCode(purpose, email);
       setCode('');
       setStep('code');
       setMessage({
@@ -63,10 +68,14 @@ export function PasswordReset({
   };
   const check = (text = code) => {
     const digits = text.replace(/\D/g, '');
+    // Signing in to another account would mix the two lists.
+    if (signedInAs && signedInAs.toLowerCase() !== email.trim().toLowerCase())
+      return fail(`This code is for ${email.trim()}, but you're signed in as ${signedInAs}. Sign out first.`);
     if (digits.length < 6) return fail('Enter the whole code from the email.');
     return run(async () => {
-      await checkResetCode(email, digits);
-      setStep('password');
+      await checkCode(purpose, email, digits);
+      if (purpose === 'signin') onDone();
+      else setStep('password');
     });
   };
   const paste = async () => {
@@ -105,13 +114,15 @@ export function PasswordReset({
 
   return (
     <View style={styles.card}>
-      <Text style={styles.title}>{signedInAs && step === 'email' ? 'Change password' : 'New password'}</Text>
+      <Text style={styles.title}>{purpose === 'signin' ? 'Sign in with a code' : signedInAs && step === 'email' ? 'Change password' : 'New password'}</Text>
       {step === 'email' && (
         <>
           <Text style={styles.muted}>
             {signedInAs
               ? `We'll send a code to ${signedInAs}. With it you can choose a new password.`
-              : "We'll email you a code. With it you can choose a new password. Your shows and movies stay as they are."}
+              : purpose === 'signin'
+                ? "We'll email you a code to sign in with. You don't need your password."
+                : "We'll email you a code. With it you can choose a new password. Your shows and movies stay as they are."}
           </Text>
           {!signedInAs && (
             <TextInput
@@ -171,7 +182,7 @@ export function PasswordReset({
       )}
       {step === 'code' && (
         <>
-          <Button title={busy ? 'Please wait…' : 'Continue'} icon="checkmark" onPress={() => check()} disabled={busy} />
+          <Button title={busy ? 'Please wait…' : purpose === 'signin' ? 'Sign in' : 'Continue'} icon="checkmark" onPress={() => check()} disabled={busy} />
           <Button title="Send a new code" variant="secondary" onPress={send} disabled={busy} />
         </>
       )}
