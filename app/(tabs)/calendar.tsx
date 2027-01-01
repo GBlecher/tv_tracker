@@ -4,6 +4,7 @@ import { useDeferredValue, useMemo, useRef, useState } from 'react';
 import { FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useMarkMovie, useMovieActions, useMovieMenu } from '@/components/MovieMenu';
+import { useHoldMovie, useStillWatching } from '@/components/StillWatching';
 import { SwitchView } from '@/components/SwitchView';
 import { Chip, EmptyState, ErrorView, holdable, Loading, Poster, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
@@ -245,7 +246,8 @@ function TvGuide() {
 }
 
 function EpisodeRow({ episode: e, show, trackable }: { episode: Episode; show: ShowLike; trackable?: boolean }) {
-  const { isWatched } = useTracker();
+  const { isWatched, isWatching } = useTracker();
+  const { hold } = useStillWatching();
   const markWatched = useMarkWatched();
   const unmarkWatched = useUnmarkWatched();
   const aired = hasAired(e);
@@ -272,7 +274,13 @@ function EpisodeRow({ episode: e, show, trackable }: { episode: Episode; show: S
         </Pressable>
       </Link>
       {trackable && (
-        <WatchToggle watched={watched} disabled={!aired} onPress={() => (watched ? unmarkWatched(show, e) : markWatched(show, e))} />
+        <WatchToggle
+          watched={watched}
+          watching={isWatching(e.id)}
+          disabled={!aired}
+          onPress={() => (watched ? unmarkWatched(show, e) : markWatched(show, e))}
+          onLongPress={(event) => hold(event, show, e)}
+        />
       )}
     </View>
   );
@@ -281,6 +289,7 @@ function EpisodeRow({ episode: e, show, trackable }: { episode: Episode; show: S
 function MovieRow({ movie }: { movie: SavedMovie }) {
   const openMenu = useMovieMenu();
   const mark = useMarkMovie();
+  const hold = useHoldMovie();
   const { setWatched } = useMovieActions();
   const released = isReleased(movie);
   const watched = !!movie.watchedAt;
@@ -299,7 +308,13 @@ function MovieRow({ movie }: { movie: SavedMovie }) {
           </View>
         </Pressable>
       </Link>
-      <WatchToggle watched={watched} disabled={!released} onPress={() => (watched ? setWatched(movie, false) : mark(movie, []))} />
+      <WatchToggle
+        watched={watched}
+        watching={!!movie.watchingAt}
+        disabled={!released}
+        onPress={() => (watched ? setWatched(movie, false) : mark(movie, []))}
+        onLongPress={(event) => hold(event, movie)}
+      />
     </View>
   );
 }

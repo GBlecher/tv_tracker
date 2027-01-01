@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Link, type Href } from 'expo-router';
 import { ReactNode, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { GestureResponderEvent, ActivityIndicator, Platform, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import Animated, { useReducedMotion } from 'react-native-reanimated';
 
 import { colors, radius } from '@/constants/theme';
@@ -72,7 +72,7 @@ export function PosterCard({
   titleLines?: number;
   onLongPress?: () => void;
   /** Says in a corner of the poster that it is on the user's list or has been watched. */
-  mark?: 'listed' | 'watched';
+  mark?: 'listed' | 'watching' | 'watched';
 }) {
   return (
     <Link href={href ?? `/show/${id}`} asChild>
@@ -81,12 +81,12 @@ export function PosterCard({
         {mark && (
           <View
             accessible
-            accessibilityLabel={mark === 'watched' ? 'Watched' : 'On my list'}
+            accessibilityLabel={mark === 'watched' ? 'Watched' : mark === 'watching' ? 'Still watching' : 'On my list'}
             style={[styles.mark, mark === 'watched' && { backgroundColor: colors.accent }]}>
             <Ionicons
-              name={mark === 'watched' ? 'checkmark' : 'bookmark'}
-              size={mark === 'watched' ? 15 : 13}
-              color={mark === 'watched' ? colors.onAccent : colors.text}
+              name={mark === 'watched' ? 'checkmark' : mark === 'watching' ? 'contrast' : 'bookmark'}
+              size={mark === 'watched' ? 15 : mark === 'watching' ? 18 : 13}
+              color={mark === 'watched' ? colors.onAccent : mark === 'watching' ? colors.accent : colors.text}
             />
           </View>
         )}
@@ -224,16 +224,20 @@ export function Button({
   );
 }
 
+/** Tap for watched, hold for still watching. */
 export function WatchToggle({
   watched,
+  watching = false,
   onPress,
   onLongPress,
   disabled,
   size = 30,
 }: {
   watched: boolean;
+  /** Started, shown half filled. */
+  watching?: boolean;
   onPress: () => void;
-  onLongPress?: () => void;
+  onLongPress?: (event: GestureResponderEvent) => void;
   disabled?: boolean;
   size?: number;
 }) {
@@ -244,12 +248,13 @@ export function WatchToggle({
       disabled={disabled}
       hitSlop={8}
       accessibilityRole="checkbox"
-      accessibilityState={{ checked: watched, disabled }}
-      style={{ opacity: disabled ? 0.3 : 1 }}>
+      aria-checked={watching ? 'mixed' : watched}
+      aria-disabled={disabled}
+      style={StyleSheet.flatten([{ opacity: disabled ? 0.3 : 1 }, onLongPress && holdable])}>
       <Ionicons
-        name={watched ? 'checkmark-circle' : 'checkmark-circle-outline'}
+        name={watching ? 'contrast' : watched ? 'checkmark-circle' : 'checkmark-circle-outline'}
         size={size}
-        color={watched ? colors.accent : colors.muted}
+        color={watched || watching ? colors.accent : colors.muted}
       />
     </Pressable>
   );

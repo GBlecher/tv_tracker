@@ -15,10 +15,12 @@ const TOAST_MS = 7000;
 
 /**
  * Browsers turn the end of a touch into a click. The menu is already open under the finger by then, so
- * without this, letting go would press it.
+ * without this, letting go would press it. Pass the element that was held if it may move or go away: a touch
+ * keeps reporting to it, and once it is off the page the document no longer hears that.
  */
-export function ignoreNextRelease() {
+export function ignoreNextRelease(held?: EventTarget | null) {
   if (Platform.OS !== 'web') return;
+  held?.addEventListener('touchend', (e) => e.cancelable && e.preventDefault(), { once: true, passive: false });
   const stop = () => {
     document.removeEventListener('touchend', onEnd, true);
     document.removeEventListener('touchcancel', stop, true);
@@ -46,7 +48,7 @@ const ShowMenuContext = createContext<ShowMenu | null>(null);
 /** The menu that opens when a suggested show is held down, and the message with Undo that follows. */
 export function ShowMenuProvider({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const { isFollowing, follow, unfollow, watchedCountForShow } = useTracker();
+  const { isFollowing, follow, unfollow, watchedCountForShow, data, setWatching } = useTracker();
   const { reject, restore } = useNotForMe();
   const [show, setShow] = useState<ListShow | null>(null);
   const [toast, setToast] = useState<Message | null>(null);
@@ -67,10 +69,19 @@ export function ShowMenuProvider({ children }: { children: ReactNode }) {
         setRemoving(s);
         return;
       }
+      const started = Object.keys(data.started)
+        .map(Number)
+        .filter((id) => data.started[id].showId === s.id && !data.started[id].off);
       unfollow(s.id);
-      setToast({ text: `${s.name} was removed from your shows.`, undo: () => follow(s) });
+      setToast({
+        text: `${s.name} was removed from your shows.`,
+        undo: () => {
+          follow(s);
+          setWatching(s, started, true);
+        },
+      });
     },
-    [watchedCountForShow, unfollow, follow]
+    [watchedCountForShow, unfollow, follow, data.started, setWatching]
   );
 
   useEffect(() => {

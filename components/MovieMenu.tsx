@@ -20,7 +20,7 @@ const MovieMenuContext = createContext<MovieMenu | null>(null);
 
 /** Adding, removing and marking movies, each with a message and Undo. */
 export function useMovieActions() {
-  const { add, remove, putBack, setWatched, get } = useMovies();
+  const { add, remove, putBack, setWatched, setWatching, get } = useMovies();
   const tell = useMessage();
   return {
     add: (m: MenuMovie) => {
@@ -42,6 +42,15 @@ export function useMovieActions() {
         },
       });
     },
+    setWatching: (m: MenuMovie, watching: boolean) => {
+      const old = get(m.id);
+      if (!!old?.watchingAt === watching) return;
+      setWatching(m, watching);
+      tell({
+        text: watching ? `${m.title} is marked as still watching.` : `${m.title} is no longer marked as still watching.`,
+        undo: () => (old ? putBack(old) : remove(m.id)),
+      });
+    },
     setWatched: (m: MenuMovie, watched: boolean) => {
       const old = get(m.id);
       setWatched(m, watched);
@@ -61,6 +70,7 @@ export function MovieMenuProvider({ children }: { children: ReactNode }) {
   const actions = useMovieActions();
   const saved = movie && get(movie.id);
   const watched = !!saved?.watchedAt;
+  const watching = !!saved?.watchingAt;
   const close = () => setMovie(null);
   const pick = (act: (m: MenuMovie) => void) => () => {
     if (movie) act(movie);
@@ -91,7 +101,7 @@ export function MovieMenuProvider({ children }: { children: ReactNode }) {
                   {movie.title}
                 </Text>
                 <Text style={styles.sub}>
-                  {[movieYear(movie), watched ? 'Watched' : saved && 'Saved to watch later'].filter(Boolean).join(' · ')}
+                  {[movieYear(movie), watched ? 'Watched' : watching ? 'Still watching' : saved && 'Saved to watch later'].filter(Boolean).join(' · ')}
                 </Text>
               </View>
             </View>
@@ -100,6 +110,13 @@ export function MovieMenuProvider({ children }: { children: ReactNode }) {
               label={watched ? 'Not watched after all' : 'Mark as watched'}
               onPress={pick((m) => actions.setWatched(m, !watched))}
             />
+            {!watched && (watching || isReleased(movie)) && (
+              <MenuItem
+                icon={watching ? 'ellipse-outline' : 'contrast'}
+                label={watching ? 'Not watching it after all' : "I'm still watching it"}
+                onPress={pick((m) => actions.setWatching(m, !watching))}
+              />
+            )}
             {saved ? (
               <MenuItem icon="remove-circle-outline" label="Remove from my movies" onPress={pick(actions.remove)} />
             ) : (

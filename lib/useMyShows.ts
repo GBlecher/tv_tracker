@@ -18,12 +18,14 @@ export interface ShowProgress {
   /** Next episode that hasn't aired yet. */
   upcoming?: Episode;
   lastWatchedAt: number;
+  /** The episode the user is in the middle of, the last one if there are more. */
+  current?: Episode;
   /** The show has ended and everything has been watched. */
   finished: boolean;
 }
 
 export function useMyShows() {
-  const { shows, watched, ready } = useTracker();
+  const { shows, watched, watching, ready } = useTracker();
   const ids = useMemo(
     () =>
       Object.keys(shows)
@@ -62,6 +64,7 @@ export function useMyShows() {
           episodes,
           aired,
           watchedCount: watchedEps.length,
+          current: aired.filter((e) => watching[e.id]).sort((a, b) => watching[b.id] - watching[a.id])[0],
           next: aired.find((e) => !watched[e.id]),
           upcoming: episodes.find((e) => !hasAired(e, now)),
           lastWatchedAt: Math.max(shows[id].addedAt, ...watchedEps.map((e) => watched[e.id].at)),
@@ -69,7 +72,7 @@ export function useMyShows() {
           finished: isFinished(map[id]?.status ?? '', episodes, (e) => !!watched[e], now),
         };
       });
-  }, [data, ids, shows, watched]);
+  }, [data, ids, shows, watched, watching]);
 
   // Data loaded before saved shows were restored (empty list) doesn't count; keep showing the loader.
   const hasData = ready && !!data && (data.key === key || data.key !== '');

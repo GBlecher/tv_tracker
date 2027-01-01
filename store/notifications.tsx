@@ -128,7 +128,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
       platform: Platform.OS,
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
       shows: Object.values(data.shows).map(({ id, name, addedAt }) => ({ id, name, addedAt })),
-      watchedEpisodeIds: Object.keys(data.watched).map(Number),
+      // Started ones too: those aren't news any more.
+      watchedEpisodeIds: [...Object.keys(data.watched), ...Object.keys(data.started).filter((id) => !data.started[Number(id)].off)].map(Number),
     });
   }, [data]);
 

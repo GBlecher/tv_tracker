@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CrossoverTag, WatchFirst } from '@/components/Crossover';
+import { useStillWatching } from '@/components/StillWatching';
 import { ServiceBadges, ServiceFilterBar, useServiceFilter } from '@/components/services';
 import { Button, EmptyState, ErrorView, Loading, Poster, ProgressBar, SectionHeader, WatchToggle } from '@/components/ui';
 import { useMarkNow } from '@/components/WatchPrompt';
@@ -29,11 +30,12 @@ function isStale(p: ShowProgress) {
 }
 
 export default function ShowsScreen() {
-  const { stats, ready } = useTracker();
+  const { stats, ready, watching } = useTracker();
   const { progress, loading, refreshing, error, reload } = useMyShows();
   const { matches, ...filterBar } = useServiceFilter();
 
   const groups = useMemo(() => {
+    const current: ShowProgress[] = [];
     const watchNext: ShowProgress[] = [];
     const stale: ShowProgress[] = [];
     const notStarted: ShowProgress[] = [];
@@ -41,21 +43,24 @@ export default function ShowsScreen() {
     const notAnnounced: ShowProgress[] = [];
     const finished: ShowProgress[] = [];
     for (const p of progress) {
-      if (p.next && p.watchedCount > 0) (isStale(p) ? stale : watchNext).push(p);
+      if (p.current) current.push(p);
+      else if (p.next && p.watchedCount > 0) (isStale(p) ? stale : watchNext).push(p);
       else if (p.next) notStarted.push(p);
       else if (p.finished) finished.push(p);
       else if (p.upcoming) comingUp.push(p);
       else notAnnounced.push(p);
     }
+    current.sort((a, b) => watching[b.current!.id] - watching[a.current!.id]);
     watchNext.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
     stale.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
     notStarted.sort((a, b) => b.show.addedAt - a.show.addedAt);
     comingUp.sort((a, b) => (a.upcoming?.airstamp ?? '9').localeCompare(b.upcoming?.airstamp ?? '9'));
     notAnnounced.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
     finished.sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
-    return { watchNext, stale, notStarted, comingUp, notAnnounced, finished };
-  }, [progress]);
+    return { current, watchNext, stale, notStarted, comingUp, notAnnounced, finished };
+  }, [progress, watching]);
 
+  const current = groups.current.filter((p) => matches(p.services));
   const watchNext = groups.watchNext.filter((p) => matches(p.services));
   const stale = groups.stale.filter((p) => matches(p.services));
   const notStarted = groups.notStarted.filter((p) => matches(p.services));
@@ -90,9 +95,18 @@ export default function ShowsScreen() {
       contentContainerStyle={{ paddingBottom: 32 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} tintColor={colors.accent} />}>
       <ServiceFilterBar {...filterBar} />
-      {watchNext.length + stale.length + notStarted.length + caughtUp.length === 0 && (
+      {current.length + watchNext.length + stale.length + notStarted.length + caughtUp.length === 0 && (
         <EmptyState icon="funnel-outline" title="No matching shows" message="None of your shows are on the selected services." />
       )}
+      {current.length > 0 && (
+        <>
+          <SectionHeader title="Continue watching" />
+          {current.map((p) => (
+            <WatchNextCard key={p.show.id} progress={p} />
+          ))}
+        </>
+      )}
+
       {watchNext.length > 0 && (
         <>
           <SectionHeader title="Watch next" />
@@ -166,8 +180,9 @@ function CaughtUpCard({ progress: p }: { progress: ShowProgress }) {
 
 function WatchNextCard({ progress: p }: { progress: ShowProgress }) {
   const markNow = useMarkNow();
+  const { hold } = useStillWatching();
   const { isWatched } = useTracker();
-  const next = p.next!;
+  const next = p.current ?? p.next!;
   const left = p.aired.length - p.watchedCount;
   const previous = p.episodes[p.episodes.indexOf(next) - 1];
   const { data: crossovers } = useAsync(
@@ -195,13 +210,20 @@ function WatchNextCard({ progress: p }: { progress: ShowProgress }) {
             </Text>
             <ProgressBar value={p.aired.length ? p.watchedCount / p.aired.length : 0} style={{ marginTop: 6 }} />
             <Text style={styles.muted}>
+              {p.current && <Text style={{ color: colors.accent }}>Still watching · </Text>}
               {left} episode{left === 1 ? '' : 's'} left
             </Text>
             <CrossoverTag parts={crossovers?.[next.id]} episodeId={next.id} />
             <ServiceBadges services={p.services} />
           </Pressable>
         </Link>
-        <WatchToggle watched={false} size={38} onPress={() => markNow(p.show, [next])} />
+        <WatchToggle
+          watched={false}
+          watching={!!p.current}
+          size={38}
+          onPress={() => markNow(p.show, [next])}
+          onLongPress={(event) => hold(event, p.show, next, true)}
+        />
       </View>
       <WatchFirst parts={first} />
     </View>

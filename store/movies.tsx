@@ -19,6 +19,8 @@ const DATES_INTERVAL = 6 * 60 * 60 * 1000;
 export interface SavedMovie extends Pick<MovieBrief, 'id' | 'title' | 'date' | 'poster'> {
   addedAt: number;
   watchedAt: number | null;
+  /** When it was marked as started. Only while it isn't finished. */
+  watchingAt?: number | null;
   /** Taken off the list. Kept so other devices hear about it. */
   removed?: boolean;
   /** When any of this last changed. The latest wins when two devices differ. */
@@ -64,6 +66,8 @@ interface MoviesValue {
   putBack: (movie: SavedMovie) => void;
   /** Marking a movie as watched also adds it to the list. */
   setWatched: (movie: Pick<MovieBrief, 'id' | 'title' | 'date' | 'poster'>, watched: boolean) => void;
+  /** Started, but not finished. Also adds it to the list. */
+  setWatching: (movie: Pick<MovieBrief, 'id' | 'title' | 'date' | 'poster'>, watching: boolean) => void;
   mergeIn: (other: MovieData) => void;
   /** Takes every movie off the list, on other devices too. */
   reset: () => void;
@@ -114,7 +118,7 @@ export function MoviesProvider({ children }: { children: ReactNode }) {
     (id: number) => {
       const old = dataRef.current[id];
       if (!old || old.removed) return undefined;
-      change(id, () => ({ ...old, watchedAt: null, removed: true, changedAt: stamp() }));
+      change(id, () => ({ ...old, watchedAt: null, watchingAt: null, removed: true, changedAt: stamp() }));
       return old;
     },
     [change]
@@ -133,11 +137,25 @@ export function MoviesProvider({ children }: { children: ReactNode }) {
       })),
     [change]
   );
+  const setWatching = useCallback<MoviesValue['setWatching']>(
+    ({ id, title, date, poster }, watching) =>
+      change(id, (old) => ({
+        id,
+        title,
+        date,
+        poster,
+        addedAt: old && !old.removed ? old.addedAt : stamp(),
+        watchedAt: null,
+        watchingAt: watching ? stamp() : null,
+        changedAt: stamp(),
+      })),
+    [change]
+  );
   const reset = useCallback(
     () =>
       setData((d) =>
         Object.fromEntries(
-          Object.values(d).map((m) => [m.id, m.removed ? m : { ...m, watchedAt: null, removed: true, changedAt: stamp() }])
+          Object.values(d).map((m) => [m.id, m.removed ? m : { ...m, watchedAt: null, watchingAt: null, removed: true, changedAt: stamp() }])
         )
       ),
     []
@@ -164,12 +182,13 @@ export function MoviesProvider({ children }: { children: ReactNode }) {
       remove,
       putBack,
       setWatched,
+      setWatching,
       mergeIn,
       reset,
       prefs,
       setPrefs,
     };
-  }, [data, add, remove, putBack, setWatched, mergeIn, reset, prefs, setPrefs]);
+  }, [data, add, remove, putBack, setWatched, setWatching, mergeIn, reset, prefs, setPrefs]);
 
   return <MoviesContext.Provider value={value}>{children}</MoviesContext.Provider>;
 }
