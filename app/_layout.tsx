@@ -13,10 +13,8 @@ import { ServicesProvider } from '@/store/services';
 import { SyncProvider } from '@/store/sync';
 import { TrackerProvider } from '@/store/tracker';
 
-export {
-  // Catch any errors thrown by the Layout component.
-  ErrorBoundary,
-} from 'expo-router';
+// Catches errors from every screen, and reloads the web app when an update replaced its files.
+export { AppErrorBoundary as ErrorBoundary } from '@/components/AppErrorBoundary';
 
 export const unstable_settings = {
   anchor: '(tabs)',
