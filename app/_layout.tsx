@@ -7,6 +7,7 @@ import { useEffect } from 'react';
 import 'react-native-reanimated';
 
 import { colors } from '@/constants/theme';
+import { PreviewBanner } from '@/components/PreviewBanner';
 import { ShowMenuProvider } from '@/components/ShowMenu';
 import { WatchPromptProvider } from '@/components/WatchPrompt';
 import { NotificationProvider } from '@/store/notifications';
@@ -59,6 +60,7 @@ export default function RootLayout() {
                 <ShowMenuProvider>
                   <ThemeProvider value={theme}>
                     <StatusBar style="light" />
+                    <PreviewBanner />
                     <Stack
                       screenOptions={{
                         headerStyle: { backgroundColor: colors.bg },
