@@ -3,13 +3,13 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { Modal, Platform, Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { Poster } from '@/components/ui';
+import { Button, Poster } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { openTrailer, showTrailerUrl } from '@/lib/trailers';
 import type { ListShow } from '@/lib/tvmaze';
 import { yearRange } from '@/lib/utils';
 import { useNotForMe } from '@/store/notForMe';
-import { useTracker } from '@/store/tracker';
+import { useTracker, type ShowLike } from '@/store/tracker';
 
 const TOAST_MS = 7000;
 
@@ -35,15 +35,23 @@ export function ignoreNextRelease() {
 
 type Message = { text: string; undo?: () => void };
 
-const ShowMenuContext = createContext<{ open: (show: ListShow) => void; tell: (message: Message) => void } | null>(null);
+interface ShowMenu {
+  open: (show: ListShow) => void;
+  /** Takes a show off the user's list. Asks first if watched episodes would go with it. */
+  remove: (show: ShowLike) => void;
+  tell: (message: Message) => void;
+}
+const ShowMenuContext = createContext<ShowMenu | null>(null);
 
 /** The menu that opens when a suggested show is held down, and the message with Undo that follows. */
 export function ShowMenuProvider({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
-  const { isFollowing, follow } = useTracker();
+  const { isFollowing, follow, unfollow, watchedCountForShow } = useTracker();
   const { reject, restore } = useNotForMe();
   const [show, setShow] = useState<ListShow | null>(null);
   const [toast, setToast] = useState<Message | null>(null);
+  const [removing, setRemoving] = useState<ShowLike | null>(null);
+  const watched = removing ? watchedCountForShow(removing.id) : 0;
 
   const open = useCallback((s: ListShow) => {
     if (Platform.OS === 'web') {
@@ -53,6 +61,17 @@ export function ShowMenuProvider({ children }: { children: ReactNode }) {
     setShow(s);
   }, []);
   const close = () => setShow(null);
+  const remove = useCallback(
+    (s: ShowLike) => {
+      if (watchedCountForShow(s.id) > 0) {
+        setRemoving(s);
+        return;
+      }
+      unfollow(s.id);
+      setToast({ text: `${s.name} was removed from your shows.`, undo: () => follow(s) });
+    },
+    [watchedCountForShow, unfollow, follow]
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -61,7 +80,7 @@ export function ShowMenuProvider({ children }: { children: ReactNode }) {
   }, [toast]);
 
   const following = !!show && isFollowing(show.id);
-  const value = useMemo(() => ({ open, tell: setToast }), [open]);
+  const value = useMemo(() => ({ open, remove, tell: setToast }), [open, remove]);
 
   return (
     <ShowMenuContext.Provider value={value}>
@@ -151,6 +170,28 @@ export function ShowMenuProvider({ children }: { children: ReactNode }) {
           </>
         )}
       </Sheet>
+      <Sheet visible={!!removing} onClose={() => setRemoving(null)}>
+        {removing && (
+          <View style={styles.confirm}>
+            <Text style={styles.title}>Remove {removing.name}?</Text>
+            <Text style={styles.warning}>
+              You&apos;ve marked {watched} {watched === 1 ? 'episode' : 'episodes'} as watched. Removing the show deletes that progress too, and
+              it can&apos;t be undone.
+            </Text>
+            <Button title="Keep it" onPress={() => setRemoving(null)} />
+            <Button
+              title="Remove show and progress"
+              icon="trash-outline"
+              variant="secondary"
+              onPress={() => {
+                unfollow(removing.id);
+                setToast({ text: `${removing.name} was removed from your shows.` });
+                setRemoving(null);
+              }}
+            />
+          </View>
+        )}
+      </Sheet>
     </ShowMenuContext.Provider>
   );
 }
@@ -197,6 +238,9 @@ function useMenuContext() {
 /** Opens the menu for a show. */
 export const useShowMenu = () => useMenuContext().open;
 
+/** Takes a show off the user's list, asking first if watched episodes would be lost. */
+export const useRemoveShow = () => useMenuContext().remove;
+
 /** Shows a short message at the bottom of the screen, with Undo if it can be taken back. */
 export const useMessage = () => useMenuContext().tell;
 
@@ -219,6 +263,8 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 17, fontWeight: '800' },
   sub: { color: colors.muted, fontSize: 13 },
   item: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54, paddingHorizontal: 12, paddingVertical: 8, borderRadius: radius.md },
+  confirm: { gap: 12, padding: 8 },
+  warning: { color: colors.muted, fontSize: 14, lineHeight: 20 },
   pressed: { backgroundColor: colors.cardAlt },
   itemText: { color: colors.text, fontSize: 16, fontWeight: '700' },
   toastArea: { position: 'absolute', left: 0, right: 0, paddingHorizontal: 12, alignItems: 'center' },

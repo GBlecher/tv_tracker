@@ -9,6 +9,7 @@ import { CrossoverTag, WatchFirstTag } from '@/components/Crossover';
 import { EditableServices } from '@/components/EditableServices';
 import { FinishedBanner } from '@/components/Finished';
 import { PersonRow } from '@/components/PersonRow';
+import { useRemoveShow } from '@/components/ShowMenu';
 import { RelatedShows, SimilarShows } from '@/components/RelatedShows';
 import { Button, Dropdown, ErrorView, Loading, Poster, ProgressBar, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkNow, useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
@@ -62,7 +63,8 @@ export default function ShowScreen() {
 }
 
 function Hero({ show, episodes }: { show: Show; episodes: Episode[] }) {
-  const { isFollowing, follow, unfollow, isWatched } = useTracker();
+  const { isFollowing, follow, isWatched } = useTracker();
+  const removeShow = useRemoveShow();
   const following = isFollowing(show.id);
   const aired = episodes.filter((e) => hasAired(e));
   const watchedCount = aired.filter((e) => isWatched(e.id)).length;
@@ -103,7 +105,7 @@ function Hero({ show, episodes }: { show: Show; episodes: Episode[] }) {
           title={following ? 'Following' : 'Add to my shows'}
           icon={following ? 'checkmark' : 'add'}
           variant={following ? 'secondary' : 'primary'}
-          onPress={() => (following ? unfollow(show.id) : follow(show))}
+          onPress={() => (following ? removeShow(show) : follow(show))}
         />
         <Button title="Watch trailer" icon="logo-youtube" variant="youtube" onPress={() => openTrailer(showTrailerUrl(show))} />
         {following && aired.length > 0 && (
