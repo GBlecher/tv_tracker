@@ -10,25 +10,24 @@ import { useServices } from '@/store/services';
 
 /** Where a show can be watched. Services the user has are highlighted. */
 export function ServiceBadges({ services }: { services: string[] }) {
-  const { isMine } = useServices();
   if (services.length === 0) return null;
   return (
     <View style={styles.badges}>
-      {services.map((s) => {
-        const mine = isMine(s);
-        return (
-          <View
-            key={s}
-            accessible
-            accessibilityLabel={mine ? `${s}, one of your services` : s}
-            style={[styles.badge, mine && styles.badgeMine]}>
-            {mine && <Ionicons name="checkmark" size={11} color={colors.onAccent} />}
-            <Text style={[styles.badgeText, mine && { color: colors.onAccent }]} numberOfLines={1}>
-              {s}
-            </Text>
-          </View>
-        );
-      })}
+      {services.map((s) => (
+        <ServiceBadge key={s} name={s} />
+      ))}
+    </View>
+  );
+}
+
+export function ServiceBadge({ name }: { name: string }) {
+  const mine = useServices().isMine(name);
+  return (
+    <View accessible accessibilityLabel={mine ? `${name}, one of your services` : name} style={[styles.badge, mine && styles.badgeMine]}>
+      {mine && <Ionicons name="checkmark" size={11} color={colors.onAccent} />}
+      <Text style={[styles.badgeText, mine && { color: colors.onAccent }]} numberOfLines={1}>
+        {name}
+      </Text>
     </View>
   );
 }
@@ -99,3 +98,5 @@ const styles = StyleSheet.create({
   bar: { flexGrow: 0, flexShrink: 0 },
   barContent: { paddingHorizontal: 16, paddingVertical: 10, gap: 8 },
 });
+
+export const badgeRow = styles.badges;

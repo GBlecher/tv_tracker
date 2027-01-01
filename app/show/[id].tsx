@@ -6,10 +6,10 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { CrossoverTag, WatchFirstTag } from '@/components/Crossover';
+import { EditableServices } from '@/components/EditableServices';
 import { FinishedBanner } from '@/components/Finished';
 import { PersonRow } from '@/components/PersonRow';
 import { RelatedShows, SimilarShows } from '@/components/RelatedShows';
-import { ServiceBadges } from '@/components/services';
 import { Button, Dropdown, ErrorView, Loading, Poster, ProgressBar, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkNow, useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
 import { colors, radius } from '@/constants/theme';
@@ -90,7 +90,7 @@ function Hero({ show, episodes }: { show: Show; episodes: Episode[] }) {
           <View style={{ gap: 6 }}>
             <Text style={styles.nextLabel}>WHERE TO WATCH</Text>
             {services.length > 0 ? (
-              <ServiceBadges services={services} />
+              <EditableServices services={services} />
             ) : (
               <Text style={styles.meta}>No streaming service listed</Text>
             )}
