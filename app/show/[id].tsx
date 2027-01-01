@@ -13,7 +13,7 @@ import { useRemoveShow } from '@/components/ShowMenu';
 import { RelatedShows, SimilarShows } from '@/components/RelatedShows';
 import { Button, Dropdown, ErrorView, Loading, Poster, ProgressBar, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkNow, useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
-import { cardFill, colors, radius } from '@/constants/theme';
+import { colors, radius } from '@/constants/theme';
 import { getCrossovers, watchFirst } from '@/lib/crossovers';
 import { servicesOf } from '@/lib/services';
 import { getEpisodes, getShow, type Episode, type Show } from '@/lib/tvmaze';
@@ -369,13 +369,13 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 12,
     borderRadius: radius.lg,
-    ...cardFill,
+    backgroundColor: colors.card,
     borderWidth: 1,
     borderColor: colors.border,
   },
   nextLabel: { color: colors.accent, fontWeight: '900', fontSize: 11, letterSpacing: 1 },
   nextTitle: { color: colors.text, fontWeight: '700', fontSize: 15 },
-  season: { ...cardFill, borderRadius: radius.lg, overflow: 'hidden' },
+  season: { backgroundColor: colors.card, borderRadius: radius.lg, overflow: 'hidden' },
   seasonHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
   trailerIcon: { padding: 4 },
   seasonTitle: { color: colors.text, fontWeight: '800', fontSize: 17 },
@@ -391,7 +391,7 @@ const styles = StyleSheet.create({
   epCode: { color: colors.accent, fontWeight: '700', fontSize: 12 },
   epName: { color: colors.text, fontWeight: '600', fontSize: 15 },
   body: { color: colors.text, fontSize: 15, lineHeight: 22 },
-  infoCard: { ...cardFill, borderRadius: radius.lg, padding: 14, gap: 10 },
+  infoCard: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 14, gap: 10 },
   infoRow: { flexDirection: 'row', gap: 12 },
   infoKey: { color: colors.muted, width: 96, fontSize: 14 },
   infoValue: { color: colors.text, flex: 1, fontSize: 14 },

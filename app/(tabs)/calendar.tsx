@@ -6,7 +6,7 @@ import { FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, 
 import { useMarkMovie, useMovieActions, useMovieMenu } from '@/components/MovieMenu';
 import { Chip, EmptyState, ErrorView, holdable, Loading, Poster, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
-import { cardFill, colors, radius } from '@/constants/theme';
+import { colors, radius } from '@/constants/theme';
 import { isReleased, moviePoster } from '@/lib/movies';
 import { getSchedule, getWebSchedule, type Episode } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
@@ -346,7 +346,7 @@ const styles = StyleSheet.create({
     marginBottom: ROW_GAP,
     paddingHorizontal: 8,
     borderRadius: radius.md,
-    ...cardFill,
+    backgroundColor: colors.card,
   },
   emptyRow: { justifyContent: 'center' },
   watched: { opacity: 0.4 },

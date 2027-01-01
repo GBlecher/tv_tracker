@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ServiceBadges } from '@/components/services';
 import { useRemoveShow, useShowMenu } from '@/components/ShowMenu';
 import { holdable, Poster } from '@/components/ui';
-import { cardFill, colors, radius } from '@/constants/theme';
+import { colors, radius } from '@/constants/theme';
 import { servicesOf } from '@/lib/services';
 import type { ListShow } from '@/lib/tvmaze';
 import { yearRange } from '@/lib/utils';
@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 10,
     borderRadius: radius.lg,
-    ...cardFill,
+    backgroundColor: colors.card,
   },
   title: { color: colors.text, fontSize: 16, fontWeight: '700' },
   meta: { color: colors.muted, fontSize: 13 },

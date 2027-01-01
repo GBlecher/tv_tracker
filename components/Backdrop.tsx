@@ -1,12 +1,12 @@
 import { createContext, ReactNode, useContext, useState } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { Animated, Platform, StyleSheet, View, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { pageFill } from '@/constants/theme';
+import { colors, pageFill } from '@/constants/theme';
 
 const SizeContext = createContext<{ width: number; height: number } | null>(null);
 
-/** The gradient behind the whole app. It stays still while pages, which are see-through, scroll over it. */
+/** The gradient behind the whole app. It stays still while pages scroll over it. */
 export function Backdrop({ children }: { children: ReactNode }) {
   const [size, setSize] = useState<{ width: number; height: number } | null>(null);
   return (
@@ -16,6 +16,16 @@ export function Backdrop({ children }: { children: ReactNode }) {
       </View>
     </SizeContext.Provider>
   );
+}
+
+/**
+ * For pages that stay in place behind the current one, as the tabs do: they have to be solid, or the ones
+ * behind would show. Painted at the size of the whole app, so that it continues under the tab bar.
+ */
+export function usePageStyle(): ViewStyle {
+  const size = useContext(SizeContext);
+  if (Platform.OS !== 'web' || !size) return { backgroundColor: colors.bg };
+  return { ...pageFill, backgroundSize: `${size.width}px ${size.height}px`, backgroundRepeat: 'no-repeat' } as ViewStyle;
 }
 
 /**

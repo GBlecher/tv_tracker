@@ -6,7 +6,7 @@ import { CrossoverTag, WatchFirst } from '@/components/Crossover';
 import { ServiceBadges, ServiceFilterBar, useServiceFilter } from '@/components/services';
 import { Button, EmptyState, ErrorView, Loading, Poster, ProgressBar, SectionHeader, WatchToggle } from '@/components/ui';
 import { useMarkNow } from '@/components/WatchPrompt';
-import { cardFill, colors, radius } from '@/constants/theme';
+import { colors, radius } from '@/constants/theme';
 import { getCrossovers, watchFirst } from '@/lib/crossovers';
 import { useAsync } from '@/lib/useAsync';
 import { useMyShows, type ShowProgress } from '@/lib/useMyShows';
@@ -217,7 +217,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     padding: 10,
     borderRadius: radius.lg,
-    ...cardFill,
+    backgroundColor: colors.card,
   },
   stacked: { flexDirection: 'column', alignItems: 'stretch' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },

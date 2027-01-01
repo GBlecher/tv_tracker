@@ -6,7 +6,7 @@ import { CrossoverCard, WatchFirst } from '@/components/Crossover';
 import { PersonRow } from '@/components/PersonRow';
 import { Button, Dropdown, ErrorView, Loading, Poster } from '@/components/ui';
 import { useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
-import { cardFill, colors, radius } from '@/constants/theme';
+import { colors, radius } from '@/constants/theme';
 import { getCrossovers, watchFirst } from '@/lib/crossovers';
 import { getEpisode, getEpisodes, type Episode } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
@@ -171,11 +171,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
     borderRadius: radius.md,
-    ...cardFill,
+    backgroundColor: colors.card,
     marginTop: 8,
   },
   noticeText: { color: colors.text },
   nav: { flexDirection: 'row', gap: 10, marginTop: 24 },
-  navBtn: { flex: 1, padding: 12, borderRadius: radius.lg, ...cardFill, gap: 2 },
+  navBtn: { flex: 1, padding: 12, borderRadius: radius.lg, backgroundColor: colors.card, gap: 2 },
   navTitle: { color: colors.text, fontWeight: '600' },
 });

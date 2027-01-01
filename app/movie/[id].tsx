@@ -10,7 +10,7 @@ import { useMarkMovie, useMovieActions } from '@/components/MovieMenu';
 import { MovieError } from '@/components/MovieError';
 import { Button, Loading, Poster, SectionHeader } from '@/components/ui';
 import { WorldControls, WorldList } from '@/components/WorldList';
-import { cardFill, colors, radius } from '@/constants/theme';
+import { colors, radius } from '@/constants/theme';
 import { getMovie, isReleased, moviePoster, movieYear, whereToWatch, type Movie, type MovieBrief } from '@/lib/movies';
 import { openTrailer, showTrailerUrl } from '@/lib/trailers';
 import { useAsync } from '@/lib/useAsync';
@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
   rating: { color: colors.text, fontWeight: '700' },
   label: { color: colors.accent, fontWeight: '800', fontSize: 11, letterSpacing: 0.5 },
   body: { color: colors.text, fontSize: 15, lineHeight: 22 },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radius.md, ...cardFill },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radius.md, backgroundColor: colors.card },
   noticeText: { color: colors.text, fontWeight: '700' },
   rail: { paddingHorizontal: 16, gap: 12 },
   railTitle: { color: colors.text, fontSize: 16, fontWeight: '700', paddingHorizontal: 16, marginBottom: 10 },

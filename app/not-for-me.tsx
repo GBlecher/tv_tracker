@@ -2,7 +2,7 @@ import { Link } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { EmptyState, Poster, SectionHeader } from '@/components/ui';
-import { cardFill, colors, radius } from '@/constants/theme';
+import { colors, radius } from '@/constants/theme';
 import { yearRange } from '@/lib/utils';
 import { useNotForMe, type RejectedShow } from '@/store/notForMe';
 import { useTracker } from '@/store/tracker';
@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 10,
     borderRadius: radius.lg,
-    ...cardFill,
+    backgroundColor: colors.card,
   },
   show: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: { color: colors.text, fontSize: 16, fontWeight: '700' },

@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button, ErrorView, Loading, Poster, PosterCard } from '@/components/ui';
-import { cardFill, colors, radius } from '@/constants/theme';
+import { colors, radius } from '@/constants/theme';
 import { getPerson, getPersonCredits } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
 import { age, formatDate, uniqueBy, yearRange } from '@/lib/utils';
@@ -108,7 +108,7 @@ const styles = StyleSheet.create({
   name: { color: colors.text, fontSize: 24, fontWeight: '900' },
   desc: { color: colors.accent, fontSize: 13, fontWeight: '600' },
   fact: { color: colors.muted, fontSize: 13 },
-  card: { ...cardFill, borderRadius: radius.lg, padding: 14, gap: 12 },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 14, gap: 12 },
   section: { color: colors.text, fontWeight: '800', fontSize: 18 },
   body: { color: colors.text, fontSize: 15, lineHeight: 22 },
   muted: { color: colors.muted },

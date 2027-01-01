@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { Button, SectionHeader } from '@/components/ui';
-import { cardFill, colors, radius } from '@/constants/theme';
+import { colors, radius } from '@/constants/theme';
 import { exportBackup, pickBackup } from '@/lib/backup';
 import { isPreview } from '@/lib/preview';
 import { useMovies } from '@/store/movies';
@@ -323,7 +323,7 @@ function BackupSection() {
 }
 
 const styles = StyleSheet.create({
-  card: { marginHorizontal: 16, padding: 16, gap: 12, borderRadius: radius.lg, ...cardFill },
+  card: { marginHorizontal: 16, padding: 16, gap: 12, borderRadius: radius.lg, backgroundColor: colors.card },
   title: { color: colors.text, fontSize: 16, fontWeight: '800' },
   muted: { color: colors.muted, fontSize: 13, lineHeight: 18 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
