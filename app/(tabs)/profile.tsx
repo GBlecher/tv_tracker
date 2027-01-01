@@ -94,7 +94,7 @@ export default function ProfileScreen() {
           onPress={() => router.push('/not-for-me')}
         />
         <Button title="Account, sync & backup" icon="cloud-upload-outline" onPress={() => router.push('/account')} />
-        {install && <Button title="Install the app" icon="download-outline" variant="secondary" onPress={install} />}
+        {install && <Button title="Download as a web app" icon="download-outline" variant="secondary" onPress={install} />}
         {Platform.OS === 'web' && (
           <Button
             title={shared ? 'Link copied' : 'Share TV Tracker'}

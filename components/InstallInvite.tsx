@@ -1,15 +1,16 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
-import { createContext, ReactNode, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, ReactNode, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import {
   canPrompt,
-  deviceName,
   installWay,
+  isChrome,
   openInChrome,
+  openInSafari,
   promptInstall,
   rememberAsked,
   shareIsOnTop,
@@ -18,8 +19,8 @@ import {
 } from '@/lib/install';
 import { useNotifications } from '@/store/notifications';
 
-/** Chrome allows installing after half a minute and a tap. Longer than this, and it won't come. */
-const MAX_WAIT = 40;
+/** The browser nearly always offers it at once; Chrome can hold it back for the first half minute. */
+const MAX_WAIT = 35;
 
 const InstallContext = createContext<(() => void) | null>(null);
 /** Opens the question again, or null when there is nothing to install. */
@@ -65,13 +66,23 @@ export function InstallProvider({ children }: { children: ReactNode }) {
   );
 }
 
-type Stage = 'ask' | 'waiting' | 'steps' | 'done';
+type Stage = 'ask' | 'waiting' | 'steps' | 'done' | 'failed';
 
 function Invite({ way, onClose, onBrowser }: { way: InstallWay; onClose: () => void; onBrowser: () => void }) {
   const [stage, setStage] = useState<Stage>('ask');
   const [ready, setReady] = useState(canPrompt);
   const [waited, setWaited] = useState(0);
-  const device = deviceName();
+
+  const download = async () => {
+    if (way === 'chrome') return openInChrome();
+    if (way !== 'prompt') return setStage('steps');
+    if (!canPrompt()) return setStage('waiting');
+    const answer = await promptInstall();
+    if (answer) {
+      setReady(false);
+      setStage(answer === 'accepted' ? 'done' : 'ask');
+    } else setStage('waiting'); // The tap was too long ago: show the button again.
+  };
 
   useEffect(() => {
     const arrived = () => setReady(canPrompt());
@@ -83,22 +94,22 @@ function Invite({ way, onClose, onBrowser }: { way: InstallWay; onClose: () => v
       window.removeEventListener('appinstalled', installed);
     };
   }, []);
+  // Asked for before the browser was ready: carry on by itself when it is, while that tap still counts.
+  const wantsIt = useRef(download);
+  useEffect(() => {
+    wantsIt.current = download;
+  });
+  useEffect(() => {
+    if (stage === 'waiting' && ready && navigator.userActivation?.isActive) wantsIt.current();
+  }, [stage, ready]);
   useEffect(() => {
     if (stage !== 'waiting' || ready) return;
     const t = setInterval(() => setWaited((s) => s + 1), 1000);
     return () => clearInterval(t);
   }, [stage, ready]);
   useEffect(() => {
-    if (stage === 'waiting' && !ready && waited >= MAX_WAIT) setStage('steps');
+    if (stage === 'waiting' && !ready && waited >= MAX_WAIT) setStage('failed');
   }, [stage, ready, waited]);
-
-  const install = async () => {
-    if (way !== 'prompt') return setStage('steps');
-    if (!canPrompt()) return setStage('waiting');
-    const agreed = await promptInstall();
-    setReady(false);
-    setStage(agreed ? 'done' : 'ask');
-  };
 
   return (
     <ScrollView style={styles.screen} contentContainerStyle={styles.content}>
@@ -108,10 +119,9 @@ function Invite({ way, onClose, onBrowser }: { way: InstallWay; onClose: () => v
           <Text role="heading" style={styles.title}>
             Welcome to TV Tracker
           </Text>
-          <Text style={styles.text}>Keep track of the shows and movies you watch. How would you like to use it?</Text>
+          <Text style={styles.text}>Keep track of the shows and movies you watch.</Text>
           <View style={styles.buttons}>
-            <Button title={`Put it on my ${device}`} icon="download-outline" onPress={install} style={styles.big} />
-            <Text style={styles.small}>Free, and no app store needed. You get an icon to tap, like any other app.</Text>
+            <Button title="Download as a web app" icon="download-outline" onPress={download} style={styles.big} />
             <Button title="Continue in the browser" icon="globe-outline" variant="secondary" onPress={onBrowser} style={styles.big} />
           </View>
         </>
@@ -119,14 +129,11 @@ function Invite({ way, onClose, onBrowser }: { way: InstallWay; onClose: () => v
       {stage === 'waiting' && (
         <>
           <Text role="heading" style={styles.title}>
-            {ready ? 'Ready!' : 'Getting it ready…'}
-          </Text>
-          <Text accessibilityLiveRegion="polite" style={styles.text}>
-            {ready ? 'Tap the button, then tap Install in the window that opens.' : 'This can take half a minute. You don’t need to do anything.'}
+            {ready ? 'Ready to download' : 'Preparing the download…'}
           </Text>
           <View style={styles.buttons}>
             {ready ? (
-              <Button title="Install now" icon="download-outline" onPress={install} style={styles.big} />
+              <Button title="Download" icon="download-outline" onPress={download} style={styles.big} />
             ) : (
               <ActivityIndicator size="large" color={colors.accent} style={{ marginVertical: 12 }} />
             )}
@@ -134,17 +141,29 @@ function Invite({ way, onClose, onBrowser }: { way: InstallWay; onClose: () => v
           </View>
         </>
       )}
-      {stage === 'steps' && <Steps way={way} device={device} onClose={onBrowser} />}
+      {stage === 'steps' && <Steps way={way} onClose={onBrowser} />}
+      {stage === 'failed' && (
+        <>
+          <Text role="heading" style={styles.title}>
+            This window can’t download it
+          </Text>
+          <Text style={styles.text}>
+            Private or incognito windows can’t download web apps. If you already have TV Tracker, open it with its icon.
+          </Text>
+          <View style={styles.buttons}>
+            {/Android/.test(navigator.userAgent) && !isChrome() && (
+              <Button title="Download with Chrome" icon="download-outline" onPress={openInChrome} style={styles.big} />
+            )}
+            <Button title="Continue in the browser" variant="secondary" onPress={onBrowser} style={styles.big} />
+          </View>
+        </>
+      )}
       {stage === 'done' && (
         <>
           <Text role="heading" style={styles.title}>
-            All done
+            Downloading
           </Text>
-          <Text style={styles.text}>
-            {device === 'computer'
-              ? 'TV Tracker is now one of your apps.'
-              : `TV Tracker is being added to your ${device}. Look for this icon on your home screen or among your apps, and open it from there.`}
-          </Text>
+          <Text style={styles.text}>In a moment you’ll find TV Tracker among your apps, with this icon. Open it from there.</Text>
           <View style={styles.buttons}>
             <Button title="Stay in the browser for now" variant="secondary" onPress={onClose} style={styles.big} />
           </View>
@@ -157,7 +176,7 @@ function Invite({ way, onClose, onBrowser }: { way: InstallWay; onClose: () => v
 type Icon = keyof typeof Ionicons.glyphMap;
 const ADD: { icon: Icon; text: string }[] = [
   { icon: 'add-circle-outline', text: 'Scroll down and tap “Add to Home Screen”.' },
-  { icon: 'checkmark-circle-outline', text: 'Tap “Add” at the top.' },
+  { icon: 'checkmark-circle-outline', text: 'Leave “Open as Web App” on if you see it, and tap “Add”.' },
 ];
 
 function stepsFor(way: InstallWay): { icon: Icon; text: string }[] {
@@ -179,30 +198,29 @@ function stepsFor(way: InstallWay): { icon: Icon; text: string }[] {
         { icon: 'menu-outline', text: 'In the menu at the top of the screen, click File.' },
         { icon: 'add-circle-outline', text: 'Click “Add to Dock”, then Add.' },
       ];
-    case 'inapp':
-    case 'inapp-ios':
-      return [
-        { icon: 'ellipsis-horizontal', text: 'Tap the three dots in the corner of the screen.' },
-        { icon: 'open-outline', text: 'Tap “Open in browser” (or Chrome or Safari).' },
-        { icon: 'download-outline', text: 'You’ll be asked again there, and then it works.' },
-      ];
     default:
       return [
-        { icon: 'ellipsis-vertical', text: 'Open your browser’s menu: three dots or three lines, in a corner of the screen.' },
-        { icon: 'download-outline', text: 'Tap “Install app” or “Add to Home screen”.' },
-        { icon: 'checkmark-circle-outline', text: 'Tap Install or Add.' },
+        { icon: 'ellipsis-horizontal', text: 'Tap the three dots in the corner of the screen.' },
+        { icon: 'open-outline', text: 'Tap “Open in browser” or “Open in Safari”, then download it there.' },
       ];
   }
 }
 
-function Steps({ way, device, onClose }: { way: InstallWay; device: string; onClose: () => void }) {
-  const inApp = way === 'inapp' || way === 'inapp-ios';
+/** For Apple's browsers, which don't let a page open their install window. */
+function Steps({ way, onClose }: { way: InstallWay; onClose: () => void }) {
   return (
     <>
       <Text role="heading" style={styles.title}>
-        {inApp ? 'First, open it in your browser' : `Put it on your ${device}`}
+        {way === 'inapp-ios' ? 'First, open it in Safari' : 'Download as a web app'}
       </Text>
-      {way === 'inapp' && <Button title="Open in Chrome" icon="open-outline" onPress={openInChrome} style={styles.wide} />}
+      <Text style={styles.text}>
+        {way === 'inapp-ios'
+          ? 'Web apps can’t be downloaded from inside another app.'
+          : way === 'mac'
+            ? 'Safari only lets you do this yourself:'
+            : 'Apple only lets you do this yourself, in three taps:'}
+      </Text>
+      {way === 'inapp-ios' && <Button title="Open in Safari" icon="open-outline" onPress={openInSafari} style={styles.wide} />}
       <View style={styles.steps}>
         {stepsFor(way).map((s, i) => (
           <View key={s.text} style={styles.step}>
@@ -214,10 +232,6 @@ function Steps({ way, device, onClose }: { way: InstallWay; device: string; onCl
           </View>
         ))}
       </View>
-      {way === 'prompt' && <Text style={styles.small}>Already installed it? Then open it from your home screen.</Text>}
-      {(way === 'ios' || way === 'ios-other' || way === 'menu') && (
-        <Text style={styles.small}>After that, close this page and open TV Tracker with its new icon.</Text>
-      )}
       <View style={styles.buttons}>
         <Button title="Continue in the browser" variant="secondary" onPress={onClose} style={styles.big} />
       </View>
@@ -231,7 +245,6 @@ const styles = StyleSheet.create({
   icon: { width: 88, height: 88, borderRadius: 20, marginBottom: 6 },
   title: { color: colors.text, fontSize: 26, fontWeight: '800', textAlign: 'center' },
   text: { color: colors.muted, fontSize: 17, lineHeight: 25, textAlign: 'center', maxWidth: 420 },
-  small: { color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: 'center', maxWidth: 420, marginBottom: 8 },
   buttons: { alignSelf: 'stretch', maxWidth: 420, width: '100%', marginHorizontal: 'auto', gap: 12, marginTop: 14 },
   big: { paddingVertical: 16 },
   wide: { alignSelf: 'stretch', paddingVertical: 16, maxWidth: 420, width: '100%', marginHorizontal: 'auto' },

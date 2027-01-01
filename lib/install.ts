@@ -10,6 +10,7 @@ declare global {
   }
 }
 
+const INSTALL_HASH = '#install';
 const KEY = 'tvtracker:install-asked:v1';
 export const APP_URL = 'https://tv-tracker-r2b5.onrender.com';
 const onWeb = Platform.OS === 'web' && typeof window !== 'undefined';
@@ -18,13 +19,19 @@ const isIPad = () => /Macintosh/.test(agent()) && navigator.maxTouchPoints > 1;
 
 /**
  * How this browser installs web apps:
- * - prompt: a button can open the browser's own install window
- * - ios, ios-other: by hand, from the Share menu (Safari, or another browser on an iPhone or iPad)
- * - mac: by hand, Safari's File menu
- * - menu: by hand, from the browser's menu (Firefox on Android)
- * - inapp, inapp-ios: a page inside another app, such as Instagram, which can't install anything
+ * - prompt: our button opens the browser's own install window
+ * - chrome: this Android browser can't, or would only make a bookmark, so our button opens Chrome
+ * - ios, ios-other: Apple has no button for it; only from the Share menu (Safari, or another browser)
+ * - inapp-ios: a page inside another iPhone app, such as Instagram; has to be opened in Safari first
+ * - mac: Safari on a Mac; only from its File menu
  */
-export type InstallWay = 'prompt' | 'ios' | 'ios-other' | 'mac' | 'menu' | 'inapp' | 'inapp-ios';
+export type InstallWay = 'prompt' | 'chrome' | 'ios' | 'ios-other' | 'inapp-ios' | 'mac';
+
+export function isChrome() {
+  const brands = (navigator as { userAgentData?: { brands: { brand: string }[] } }).userAgentData?.brands;
+  if (brands) return brands.some((b) => b.brand === 'Google Chrome');
+  return /Chrome\//.test(agent()) && !/EdgA?\/|OPR\/|SamsungBrowser|Firefox|YaBrowser|DuckDuckGo|; wv\)/.test(agent());
+}
 
 /** Opened from its icon, rather than in a browser. */
 export const isInstalled = () =>
@@ -35,29 +42,36 @@ export function installWay(): InstallWay | null {
   if (!onWeb || isInstalled()) return null;
   const ua = agent();
   const ios = /iPhone|iPad|iPod/.test(ua) || isIPad();
-  if (/FBAN|FBAV|Instagram|Line\/|Snapchat|TikTok|musical_ly|; wv\)/.test(ua)) return ios ? 'inapp-ios' : 'inapp';
-  if (ios) return /CriOS|FxiOS|EdgiOS|OPT\/|DuckDuckGo/.test(ua) ? 'ios-other' : 'ios';
-  if (window.installPrompt || 'onbeforeinstallprompt' in window) return 'prompt';
-  if (/Android/.test(ua)) return 'menu';
+  const inApp = /FBAN|FBAV|Instagram|Line\/|Snapchat|TikTok|musical_ly|; wv\)/.test(ua);
+  if (ios) return inApp ? 'inapp-ios' : /CriOS|FxiOS|EdgiOS|OPT\/|DuckDuckGo/.test(ua) ? 'ios-other' : 'ios';
+  const offers = 'onbeforeinstallprompt' in window;
+  // On Android only Chrome and Samsung Internet install real apps. The others add a bookmark.
+  if (/Android/.test(ua)) return offers && !inApp && (isChrome() || /SamsungBrowser/.test(ua)) ? 'prompt' : 'chrome';
+  if (offers) return 'prompt';
   const safari = ua.match(/Version\/(\d+).*Safari/);
   return /Macintosh/.test(ua) && safari && Number(safari[1]) >= 17 ? 'mac' : null;
 }
-export const deviceName = () =>
-  !onWeb ? 'device' : isIPad() || /iPad/.test(agent()) ? 'iPad' : /iPhone/.test(agent()) ? 'iPhone' : /Android/.test(agent()) ? 'phone' : 'computer';
 export const shareIsOnTop = () => isIPad() || /iPad/.test(agent());
 
 export const canPrompt = () => onWeb && !!window.installPrompt;
-/** Opens the browser's install window. Resolves whether the user agreed. */
-export async function promptInstall() {
+/** Opens the browser's install window. null when the browser wants another tap first. */
+export async function promptInstall(): Promise<'accepted' | 'dismissed' | null> {
   const event = window.installPrompt;
-  if (!event) return false;
+  if (!event) return null;
   window.installPrompt = null; // It works only once.
-  return (await event.prompt()).outcome === 'accepted';
+  try {
+    return (await event.prompt()).outcome;
+  } catch {
+    window.installPrompt = event;
+    return null;
+  }
 }
 
 /** Whether to ask by itself: once, on a first visit that isn't from a button in an email. */
 export async function shouldAsk() {
-  if (!installWay() || window.location.hash) return false;
+  if (!installWay()) return false;
+  if (window.location.hash === INSTALL_HASH) return true; // Sent here from another browser, to install.
+  if (window.location.hash) return false;
   try {
     if (localStorage.getItem(KEY)) return false;
   } catch {
@@ -72,6 +86,7 @@ export async function shouldAsk() {
   return true;
 }
 export function rememberAsked() {
+  if (window.location.hash === INSTALL_HASH) window.history.replaceState(window.history.state, '', window.location.pathname);
   try {
     localStorage.setItem(KEY, String(Date.now()));
   } catch {
@@ -79,9 +94,13 @@ export function rememberAsked() {
   }
 }
 
-/** Opens this page in Chrome from inside another Android app. */
+/** Carries on in Chrome, which can install the app. Without Chrome, its page in the Play Store opens. */
 export const openInChrome = () => {
-  window.location.href = `intent://${window.location.host}${window.location.pathname}#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=${encodeURIComponent(window.location.href)};end`;
+  window.location.href = `intent://${window.location.host}${window.location.pathname}${INSTALL_HASH}#Intent;scheme=https;package=com.android.chrome;end`;
+};
+/** From inside another iPhone app. */
+export const openInSafari = () => {
+  window.location.href = `x-safari-https://${window.location.host}${window.location.pathname}`;
 };
 
 /** Opens the phone's share window, or copies the link. Says which. */
