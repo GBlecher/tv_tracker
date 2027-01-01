@@ -5,12 +5,13 @@ import { ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Button } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 
-export const PHRASE = 'reset data TV tracker';
-const plain = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+/** Only the words count: not capitals, spaces, or quotation marks typed along with them. */
+const plain = (s: string) => s.toLowerCase().match(/[a-z]+/g)?.join(' ') ?? '';
 
 /** A page for something that can't be undone. The button only works once the phrase has been typed. */
 export function ConfirmPhrase({
   title,
+  phrase,
   items,
   note,
   button,
@@ -20,6 +21,8 @@ export function ConfirmPhrase({
   children,
 }: {
   title: string;
+  /** What has to be typed, without the quotation marks it is shown in. */
+  phrase: string;
   /** What will be gone. */
   items: string[];
   note?: string;
@@ -30,7 +33,7 @@ export function ConfirmPhrase({
   children?: ReactNode;
 }) {
   const [typed, setTyped] = useState('');
-  const matches = plain(typed) === plain(PHRASE);
+  const matches = plain(typed) === plain(phrase);
   return (
     <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
       <View style={styles.card}>
@@ -48,12 +51,12 @@ export function ConfirmPhrase({
       {children}
       <View style={styles.card}>
         <Text style={styles.muted}>
-          To confirm, type <Text style={styles.phrase}>{PHRASE}</Text>
+          To confirm, type <Text style={styles.phrase}>“{phrase}”</Text>
         </Text>
         <TextInput
           style={[styles.input, matches && { borderColor: colors.danger }]}
-          aria-label={`Type ${PHRASE} to confirm`}
-          placeholder={PHRASE}
+          aria-label={`Type ${phrase} to confirm`}
+          placeholder={phrase}
           placeholderTextColor="rgba(182,194,234,0.45)"
           autoCapitalize="none"
           autoCorrect={false}

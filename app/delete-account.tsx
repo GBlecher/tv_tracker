@@ -50,6 +50,7 @@ export default function DeleteAccountScreen() {
   return (
     <ConfirmPhrase
       title="This deletes"
+      phrase="delete my account TV tracker"
       items={[
         `Your account (${email ?? ''})`,
         'The shows, episodes and movies saved in it',

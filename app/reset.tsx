@@ -18,6 +18,7 @@ export default function ResetScreen() {
   return (
     <ConfirmPhrase
       title="This erases"
+      phrase="reset my TV tracker data"
       items={[
         `Your ${stats.shows} shows and ${stats.episodes} watched episodes`,
         `Your ${movies.length} movies`,
