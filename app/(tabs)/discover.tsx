@@ -3,15 +3,18 @@ import { Link } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { DiscoverFilterBar, useDiscoverFilters, type DiscoverFilterState } from '@/components/DiscoverFilters';
+import { AllShows } from '@/components/AllShows';
+import { DiscoverFilterBar, NoMatches, useDiscoverFilters, type DiscoverFilterState } from '@/components/DiscoverFilters';
 import { ServiceBadges } from '@/components/services';
 import { ShowRow } from '@/components/ShowRow';
-import { Button, EmptyState, ErrorView, Loading, Poster, PosterCard, SectionHeader } from '@/components/ui';
+import { EmptyState, ErrorView, Loading, Poster, PosterCard, SectionHeader, Segmented } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { servicesOf } from '@/lib/services';
-import { getSchedule, getWebSchedule, searchPeople, searchShows, type Episode, type Show } from '@/lib/tvmaze';
+import { loadTaste } from '@/lib/taste';
+import { getSchedule, getWebSchedule, searchPeople, searchShows, type Episode, type ListShow, type Show } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
-import { addDays, epDate, formatAirTime, formatDate, localDayKey, toISODate, uniqueBy } from '@/lib/utils';
+import { addDays, epDate, formatAirTime, formatDate, localDayKey, toISODate, uniqueBy, yearRange } from '@/lib/utils';
+import { useTracker } from '@/store/tracker';
 
 const PAST_DAYS = 3;
 const FUTURE_DAYS = 10;
@@ -73,6 +76,7 @@ async function loadDiscover() {
 export default function DiscoverScreen() {
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
+  const [tab, setTab] = useState<'you' | 'all'>('you');
   const filters = useDiscoverFilters();
 
   useEffect(() => {
@@ -100,19 +104,22 @@ export default function DiscoverScreen() {
           </Pressable>
         )}
       </View>
-      {debounced ? <SearchResults query={debounced} filters={filters} /> : <Browse filters={filters} />}
+      {debounced ? (
+        <SearchResults query={debounced} filters={filters} />
+      ) : (
+        <>
+          <Segmented
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: 'you', label: 'For you' },
+              { value: 'all', label: 'All shows' },
+            ]}
+          />
+          {tab === 'you' ? <ForYou filters={filters} /> : <AllShows />}
+        </>
+      )}
     </View>
-  );
-}
-
-function NoMatches({ onClear }: { onClear: () => void }) {
-  return (
-    <EmptyState
-      icon="funnel-outline"
-      title="No matching shows"
-      message="Nothing here fits all of your filters."
-      action={<Button title="Clear filters" onPress={onClear} />}
-    />
   );
 }
 
@@ -174,32 +181,90 @@ function SearchResults({ query, filters }: { query: string; filters: DiscoverFil
   );
 }
 
-function Browse({ filters }: { filters: DiscoverFilterState }) {
-  const { data, error, loading, reload } = useAsync(loadDiscover, []);
-  const { matches } = filters;
-  const shows = useMemo(() => {
-    if (!data) return [];
-    const episodes = [...data.comingSoon, ...data.justPremiered, ...data.streaming, ...data.tonight];
-    return uniqueBy([...data.trending, ...episodes.map((e) => e.show!)], (s) => s.id);
-  }, [data]);
+/** The followed shows, last watched first, then last added. */
+function useFollowedIds() {
+  const { shows, watched } = useTracker();
+  return useMemo(() => {
+    const last = new Map<number, number>();
+    for (const { showId, at } of Object.values(watched)) last.set(showId, Math.max(last.get(showId) ?? 0, at));
+    return Object.values(shows)
+      .sort((a, b) => (last.get(b.id) ?? 0) - (last.get(a.id) ?? 0) || b.addedAt - a.addedAt)
+      .map((s) => s.id);
+  }, [shows, watched]);
+}
 
-  if (loading && !data) return <Loading label="Loading what's on…" />;
-  if (error || !data) return <ErrorView error={error ?? new Error('No data')} onRetry={reload} />;
+function ForYou({ filters }: { filters: DiscoverFilterState }) {
+  const { ready, isFollowing } = useTracker();
+  const ids = useFollowedIds();
+  // Without the suggestions (offline, or no show list set up) the page still shows what's on.
+  const { data, error, loading, reload } = useAsync(
+    async () => {
+      if (!ready) return undefined;
+      const [onNow, taste] = await Promise.all([loadDiscover(), ids.length > 0 ? loadTaste(ids).catch(() => null) : null]);
+      return { ...onNow, taste };
+    },
+    // Not on every change: adding a show shouldn't rebuild the page under the user's finger.
+    [ready]
+  );
+  const { matches } = filters;
+  const personal = useMemo(() => {
+    if (!data) return null;
+    const { taste } = data;
+    const fits = (e: Episode) => !taste || taste.fits(e.show!);
+    return {
+      picked: taste?.picked ?? [],
+      because: taste?.because ?? [],
+      trending: data.trending.filter((s) => !taste || taste.fits(s)),
+      comingSoon: data.comingSoon.filter(fits),
+      justPremiered: data.justPremiered.filter(fits),
+      streaming: data.streaming.filter(fits),
+      tonight: data.tonight.filter(fits),
+    };
+  }, [data]);
+  const shows = useMemo(() => {
+    if (!personal) return [];
+    const episodes = [...personal.comingSoon, ...personal.justPremiered, ...personal.streaming, ...personal.tonight];
+    const suggested = [...personal.picked, ...personal.because.flatMap((b) => b.shows)];
+    return uniqueBy<ListShow>([...suggested, ...personal.trending, ...episodes.map((e) => e.show!)], (s) => s.id);
+  }, [personal]);
+
+  if (error) return <ErrorView error={error} onRetry={reload} />;
+  if (!data || !personal) return <Loading label={loading ? 'Finding shows for you…' : undefined} />;
 
   const fits = (e: Episode) => matches(e.show);
-  const trending = data.trending.filter(matches).slice(0, 20);
-  const comingSoon = data.comingSoon.filter(fits);
-  const justPremiered = data.justPremiered.filter(fits);
-  const streaming = data.streaming.filter(fits);
-  const tonight = data.tonight.filter(fits);
-  const nothing = [trending, comingSoon, justPremiered, streaming, tonight].every((list) => list.length === 0);
-  // While filtering, sections without a match are left out instead of each saying they're empty.
-  const visible = (list: unknown[]) => list.length > 0 || !filters.active;
+  const picked = personal.picked.filter(matches);
+  const because = personal.because.map((b) => ({ ...b, shows: b.shows.filter(matches) })).filter((b) => b.shows.length > 0);
+  // Their own shows are on the Shows tab; this row is for finding others.
+  const trending = personal.trending.filter((s) => matches(s) && !(data.taste && isFollowing(s.id))).slice(0, 20);
+  const comingSoon = personal.comingSoon.filter(fits);
+  const justPremiered = personal.justPremiered.filter(fits);
+  const streaming = personal.streaming.filter(fits);
+  const tonight = personal.tonight.filter(fits);
+  const nothing = [picked, because, trending, comingSoon, justPremiered, streaming, tonight].every((list) => list.length === 0);
+  // Sections without a match are left out instead of each saying they're empty.
+  const visible = (list: unknown[]) => list.length > 0 || (!filters.active && !data.taste);
 
   return (
     <ScrollView contentContainerStyle={{ paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
       <DiscoverFilterBar state={filters} shows={shows} />
       {nothing && filters.active && <NoMatches onClear={filters.clear} />}
+      {ids.length === 0 && (
+        <Text style={[styles.muted, { paddingHorizontal: 16 }]}>Add the shows you watch and this page will suggest others like them.</Text>
+      )}
+      {picked.length > 0 && (
+        <Rail title="Picked for you">
+          {picked.map((s) => (
+            <SuggestionCard key={s.id} show={s} />
+          ))}
+        </Rail>
+      )}
+      {because.map((b) => (
+        <Rail key={b.name} title={`Because you watch ${b.name}`}>
+          {b.shows.map((s) => (
+            <SuggestionCard key={s.id} show={s} />
+          ))}
+        </Rail>
+      ))}
       {visible(trending) && (
         <Rail title="Trending now" empty="Nothing trending right now.">
           {trending.map((s) => (
@@ -240,7 +305,7 @@ function Browse({ filters }: { filters: DiscoverFilterState }) {
       )}
 
       {visible(tonight) && <SectionHeader title="On TV tonight" />}
-      {tonight.length === 0 && !filters.active && <Text style={[styles.muted, { paddingHorizontal: 16 }]}>Nothing scheduled.</Text>}
+      {tonight.length === 0 && visible(tonight) && <Text style={[styles.muted, { paddingHorizontal: 16 }]}>Nothing scheduled.</Text>}
       {tonight.slice(0, 25).map((e) => (
         <ShowRow
           key={e.id}
@@ -249,6 +314,19 @@ function Browse({ filters }: { filters: DiscoverFilterState }) {
         />
       ))}
     </ScrollView>
+  );
+}
+
+function SuggestionCard({ show }: { show: ListShow }) {
+  return (
+    <PosterCard
+      id={show.id}
+      name={show.name}
+      titleLines={2}
+      image={show.image}
+      subtitle={yearRange(show)}
+      footer={<ServiceBadges services={servicesOf(show)} />}
+    />
   );
 }
 

@@ -6,7 +6,7 @@ import { colors } from '@/constants/theme';
 import { getRelatedShows } from '@/lib/related';
 import { servicesOf } from '@/lib/services';
 import { getSimilarShows } from '@/lib/similar';
-import type { Show } from '@/lib/tvmaze';
+import type { ListShow, Show } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
 import { yearRange } from '@/lib/utils';
 import { useTracker } from '@/store/tracker';
@@ -26,10 +26,10 @@ export function RelatedShows({ show }: { show: Show }) {
 export function SimilarShows({ show }: { show: Show }) {
   const { isFollowing } = useTracker();
   const { data } = useAsync(() => getSimilarShows(show, isFollowing), [show.id]);
-  return <ShowRail title="You might also like" note={`Popular with people who like ${show.name}.`} shows={data ?? []} />;
+  return <ShowRail title="You might also like" note={`Similar to ${show.name}.`} shows={data ?? []} />;
 }
 
-function ShowRail({ title, note, shows }: { title: string; note?: string; shows: Show[] }) {
+function ShowRail({ title, note, shows }: { title: string; note?: string; shows: ListShow[] }) {
   if (shows.length === 0) return null;
   return (
     <View>

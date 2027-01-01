@@ -109,3 +109,17 @@ export function servicesOf(show?: Channels | null): string[] {
   }
   return [...new Set(out)];
 }
+
+/**
+ * The reverse of servicesOf: every channel whose shows are on this service, as in the show list's
+ * `channels` column ("web|netflix", "us|abc").
+ */
+export function channelsOf(service: string): string[] {
+  const names = [service.toLowerCase(), ...Object.keys(SAME_SERVICE).filter((name) => SAME_SERVICE[name] === service)];
+  const networks = Object.entries(NETWORK_STREAMING).flatMap(([country, byName]) =>
+    Object.keys(byName)
+      .filter((name) => byName[name].includes(service))
+      .map((name) => `${country.toLowerCase()}|${name}`)
+  );
+  return [...new Set([...names.flatMap((name) => [`web|${name}`, `us|${name}`]), ...networks])];
+}

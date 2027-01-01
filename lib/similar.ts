@@ -1,42 +1,58 @@
-import { getRelatedShows } from './related';
-import { supabase } from './supabase';
-import { lookupShow, type Show } from './tvmaze';
+import { findAlike, findCatalogShows } from './catalog';
+import { PICKS } from './picks';
+import { getRelatedShows, isEntry } from './related';
+import { getCrewCredits, type ListShow, type Show } from './tvmaze';
+import { uniqueBy } from './utils';
 
-type Suggestion = { name: string; imdb: string | null; thetvdb: number | null };
+const MAX_SIMILAR = 12;
 
-const MAX_SIMILAR = 10;
-// Each suggestion is one TVmaze request, so look up a few at a time and stop when there are enough.
-const BATCH = 5;
+type Titled = Pick<Show, 'name' | 'premiered'>;
 
-const cache = new Map<number, Suggestion[]>();
-
-async function getSuggestions(show: Show): Promise<Suggestion[]> {
-  const hit = cache.get(show.id);
-  if (hit) return hit;
-  const { imdb, thetvdb } = show.externals;
-  if (!supabase || (!imdb && !thetvdb)) return [];
-  // The server only answers signed-in users.
-  const { data: auth } = await supabase.auth.getSession();
-  if (!auth.session) return [];
-  const { data, error } = await supabase.functions.invoke('similar-shows', { body: { imdb, thetvdb } });
-  if (error) throw error;
-  const shows: Suggestion[] = data?.shows ?? [];
-  cache.set(show.id, shows);
-  return shows;
+/** Handpicked entries for a show: ones that share the most lists with it first. */
+export function pickedEntries(show: Titled): string[] {
+  const count = new Map<string, number>();
+  for (const list of PICKS) {
+    if (!list.some((entry) => isEntry(entry, show))) continue;
+    for (const entry of list) if (!isEntry(entry, show)) count.set(entry, (count.get(entry) ?? 0) + 1);
+  }
+  return [...count.keys()].sort((a, b) => count.get(b)! - count.get(a)!);
 }
 
-/** Shows liked by people who like this one, best match first, without its own family and the shows in `skip`. */
-export async function getSimilarShows(show: Show, skip: (id: number) => boolean): Promise<Show[]> {
-  const [suggestions, related] = await Promise.all([getSuggestions(show), getRelatedShows(show)]);
-  const seen = new Set([show.id, ...related.family.map((s) => s.id), ...related.remakes.map((s) => s.id)]);
-  const found: Show[] = [];
-  for (let i = 0; i < suggestions.length && found.length < MAX_SIMILAR; i += BATCH) {
-    const batch = await Promise.all(suggestions.slice(i, i + BATCH).map((s) => lookupShow(s).catch(() => null)));
-    for (const s of batch) {
-      if (!s || seen.has(s.id) || skip(s.id)) continue;
-      seen.add(s.id);
-      found.push(s);
-    }
-  }
-  return found.slice(0, MAX_SIMILAR);
+/** Looks up the handpicked shows for several shows at once. */
+export async function getPicks(shows: Titled[]): Promise<ListShow[][]> {
+  const entries = shows.map(pickedEntries);
+  const found = await findCatalogShows(entries.flat().map((entry) => entry.split('|')[0]));
+  return entries.map((list) => list.map((entry) => found.find((s) => isEntry(entry, s))).filter((s): s is ListShow => !!s));
+}
+
+/** Other known shows by the same creators. */
+async function byCreators(show: Show): Promise<ListShow[]> {
+  const creators = (show._embedded?.crew ?? []).filter((c) => c.type === 'Creator').slice(0, 2);
+  const credits = await Promise.all(creators.map((c) => getCrewCredits(c.person.id).catch(() => [])));
+  return credits
+    .flat()
+    .filter((c) => c.type === 'Creator')
+    .map((c) => c._embedded.show)
+    .filter((s) => s.weight >= 60 && !!s.image && !!s.premiered && s.type === show.type && s.language === show.language)
+    .sort((a, b) => b.weight - a.weight)
+    .slice(0, 3);
+}
+
+const orEmpty = <T,>(list: Promise<T[]>) => list.catch((): T[] => []);
+
+/**
+ * Shows to try for someone who likes this one: handpicked, then by the same creators, then the closest
+ * matches in the whole list. Leaves out its own family and the shows in `skip`.
+ */
+export async function getSimilarShows(show: Show, skip: (id: number) => boolean): Promise<ListShow[]> {
+  const [picks, creators, alike, related] = await Promise.all([
+    orEmpty(getPicks([show]).then((lists) => lists[0])),
+    orEmpty(byCreators(show)),
+    orEmpty(findAlike([show.id]).then((found) => found.get(show.id) ?? [])),
+    getRelatedShows(show),
+  ]);
+  const own = new Set([show, ...related.family, ...related.remakes].map((s) => s.id));
+  return uniqueBy([...picks, ...creators, ...alike], (s) => s.id)
+    .filter((s) => !own.has(s.id) && !skip(s.id))
+    .slice(0, MAX_SIMILAR);
 }

@@ -43,6 +43,13 @@ export interface Show {
   };
 }
 
+/** What lists and cards need; our own copy of TVmaze's show list has only this. */
+export type ListShow = Pick<
+  Show,
+  | 'id' | 'name' | 'type' | 'language' | 'genres' | 'status' | 'runtime' | 'averageRuntime'
+  | 'premiered' | 'ended' | 'rating' | 'weight' | 'network' | 'webChannel' | 'image'
+>;
+
 export interface Episode {
   id: number;
   url: string;
@@ -177,19 +184,6 @@ export async function searchPeople(query: string) {
   return res.map((r) => r.person);
 }
 
-/** Finds a show by its ID on TheTVDB or IMDb. null when TVmaze doesn't have it. */
-export async function lookupShow({ imdb, thetvdb }: { imdb: string | null; thetvdb: number | null }) {
-  for (const query of [thetvdb && `thetvdb=${thetvdb}`, imdb && `imdb=${imdb}`]) {
-    if (!query) continue;
-    try {
-      return await get<Show>(`/lookup/shows?${query}`);
-    } catch (e) {
-      if (!(e instanceof NotFoundError)) throw e;
-    }
-  }
-  return null;
-}
-
 export function getShow(id: number | string) {
   return get<Show>(
     `/shows/${id}?embed[]=cast&embed[]=crew&embed[]=seasons&embed[]=nextepisode&embed[]=previousepisode`
@@ -233,6 +227,11 @@ export function getPerson(id: number | string) {
 
 export function getPersonCredits(id: number | string) {
   return get<CastCredit[]>(`/people/${id}/castcredits?embed[]=show&embed[]=character`);
+}
+
+/** Shows someone helped make, with their job on each. */
+export function getCrewCredits(id: number | string) {
+  return get<{ type: string; _embedded: { show: Show } }[]>(`/people/${id}/crewcredits?embed=show`);
 }
 
 /** Broadcast TV schedule for a country (ISO 3166-1 code) on a date (YYYY-MM-DD). */

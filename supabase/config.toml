@@ -433,6 +433,6 @@ verify_jwt = false
 [functions.dispatch-notifications]
 verify_jwt = false
 
-# Checks the user's session itself. Needs the TMDB_API_KEY secret.
-[functions.similar-shows]
+# Checks the same secret as dispatch-notifications.
+[functions.sync-catalog]
 verify_jwt = false
