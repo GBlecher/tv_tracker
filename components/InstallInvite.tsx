@@ -23,19 +23,20 @@ import { useNotifications } from '@/store/notifications';
 const MAX_WAIT = 35;
 
 const InstallContext = createContext<(() => void) | null>(null);
-/** Opens the question again, or null when there is nothing to install. */
+/** Downloads the app, straight from a tap. null when there is nothing to install. */
 export const useInstall = () => useContext(InstallContext);
 
 /** Asks first-time visitors whether to install the app or carry on in the browser. */
 export function InstallProvider({ children }: { children: ReactNode }) {
   const [way, setWay] = useState<InstallWay | null>(null);
-  const [open, setOpen] = useState(false);
+  /** What the page starts with, or null when it isn't shown. */
+  const [open, setOpen] = useState<Stage | null>(null);
   const { askOnce } = useNotifications();
 
   useEffect(() => {
     setWay(installWay());
     let here = true;
-    shouldAsk().then((ask) => here && ask && setOpen(true));
+    shouldAsk().then((ask) => here && ask && setOpen('ask'));
     const installed = () => rememberAsked();
     window.addEventListener?.('appinstalled', installed);
     return () => {
@@ -44,17 +45,18 @@ export function InstallProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  const show = useMemo(() => (way ? () => setOpen(true) : null), [way]);
+  const download = useMemo(() => (way ? () => void begin(way).then(setOpen) : null), [way]);
   const close = () => {
     rememberAsked();
-    setOpen(false);
+    setOpen(null);
   };
   return (
-    <InstallContext.Provider value={show}>
+    <InstallContext.Provider value={download}>
       {children}
-      <Modal visible={open && !!way} animationType="fade" onRequestClose={close}>
-        {way && <Invite
+      <Modal visible={!!open && !!way} animationType="fade" onRequestClose={close}>
+        {way && open && <Invite
             way={way}
+            first={open}
             onClose={close}
             onBrowser={() => {
               close();
@@ -68,22 +70,38 @@ export function InstallProvider({ children }: { children: ReactNode }) {
 
 type Stage = 'ask' | 'waiting' | 'steps' | 'done' | 'failed';
 
-function Invite({ way, onClose, onBrowser }: { way: InstallWay; onClose: () => void; onBrowser: () => void }) {
-  const [stage, setStage] = useState<Stage>('ask');
+/** Starts the download straight from a tap. Returns what to show next, or null to leave things as they are. */
+async function begin(way: InstallWay): Promise<Stage | null> {
+  // Samsung's browser often never offers it. Chrome does, so don't wait.
+  if (way === 'chrome' || (way === 'prompt' && !canPrompt() && /Android/.test(navigator.userAgent) && !isChrome())) {
+    openInChrome();
+    return null;
+  }
+  if (way !== 'prompt') return 'steps';
+  const answer = canPrompt() ? await promptInstall() : null;
+  if (!answer) return 'waiting'; // Not offered yet, or the browser wants another tap.
+  return answer === 'accepted' ? 'done' : null;
+}
+
+function Invite({
+  way,
+  first,
+  onClose,
+  onBrowser,
+}: {
+  way: InstallWay;
+  first: Stage;
+  onClose: () => void;
+  onBrowser: () => void;
+}) {
+  const [stage, setStage] = useState<Stage>(first);
   const [ready, setReady] = useState(canPrompt);
   const [waited, setWaited] = useState(0);
 
   const download = async () => {
-    if (way === 'chrome') return openInChrome();
-    if (way !== 'prompt') return setStage('steps');
-    // Samsung's browser often never offers it. Chrome does, so don't wait.
-    if (!canPrompt() && /Android/.test(navigator.userAgent) && !isChrome()) return openInChrome();
-    if (!canPrompt()) return setStage('waiting');
-    const answer = await promptInstall();
-    if (answer) {
-      setReady(false);
-      setStage(answer === 'accepted' ? 'done' : 'ask');
-    } else setStage('waiting'); // The tap was too long ago: show the button again.
+    const next = await begin(way);
+    setReady(canPrompt());
+    if (next) setStage(next);
   };
 
   useEffect(() => {
