@@ -17,7 +17,8 @@ const TOAST_MS = 7000;
  * Browsers turn the end of a touch into a click. The menu is already open under the finger by then, so
  * without this, letting go would press it.
  */
-function ignoreNextRelease() {
+export function ignoreNextRelease() {
+  if (Platform.OS !== 'web') return;
   const stop = () => {
     document.removeEventListener('touchend', onEnd, true);
     document.removeEventListener('touchcancel', stop, true);
