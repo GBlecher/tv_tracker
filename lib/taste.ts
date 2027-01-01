@@ -16,8 +16,11 @@ const MAX_PICKED = 20;
 const BECAUSE_ROWS = 3;
 const MIN_BECAUSE = 4;
 const MIN_FIT = 0.35;
+const MIN_PLAIN = 0.2;
 
 const weightOf = (genre: string) => (BROAD_GENRES.includes(genre) ? 0.4 : 1);
+
+const isPlain = (show: ListShow) => show.genres.every((g) => BROAD_GENRES.includes(g));
 
 /** Compares a show with the types, languages and categories of the followed ones. */
 export function tasteFilter(followed: ListShow[]) {
@@ -28,9 +31,11 @@ export function tasteFilter(followed: ListShow[]) {
     if (ids.has(show.id) || followed.length === 0) return true;
     if (!followed.some((s) => s.type === show.type) || !followed.some((s) => s.language === show.language)) return false;
     if (show.genres.length === 0 || withGenres.length === 0) return false;
+    // A plain drama (often a soap) only fits someone who watches those.
+    if (isPlain(show)) return withGenres.filter(isPlain).length / withGenres.length >= MIN_PLAIN;
     const total = show.genres.reduce((sum, g) => sum + weightOf(g), 0);
     const fit = show.genres.reduce((sum, g) => sum + weightOf(g) * share(g), 0) / total;
-    return (show.genres.every((g) => BROAD_GENRES.includes(g)) ? fit / 2 : fit) >= MIN_FIT;
+    return fit >= MIN_FIT;
   };
 }
 
