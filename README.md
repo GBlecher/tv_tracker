@@ -19,7 +19,7 @@ npx expo start        # press a (Android), i (iOS), w (web) — or scan the QR c
 | Tab | What it does |
 | --- | --- |
 | **Shows** | Watch list: *Watch next* (with one-tap "mark watched"), *Not watched in a while* (an unwatched episode has been out for 30 days with nothing watched since, or 5 releases were missed), *Not started yet*, *Coming up* (caught up, next episode listed), *Not announced yet* (caught up, not ended, nothing listed), *Finished* (series ended, everything watched) |
-| **Discover** | Search shows & people, **For you**: *Picked for you*, *Because you watch …*, then what's trending, premiering and on today, limited to shows like the ones you follow. **All shows**: every show on TVmaze, sorted by popularity, rating, release date or name and filtered by category, service, type, release years, rating, status and language |
+| **Discover** | Search shows & people, **For you**: *Picked for you*, *Because you watch …*, then what's trending, premiering and on today, limited to shows like the ones you follow. **All shows**: a gallery of every show on TVmaze, sorted by popularity, rating, release date or name and filtered by category, service, type, release years, rating, status and language |
 | **Calendar** | Your shows' episodes as one timeline that opens at today (past episodes above, upcoming below, watched ones dimmed, floating *Today* button to jump back), plus a 9-day TV guide (US/UK/CA/AU TV + streaming) |
 | **Profile** | TV time watched (months/days/hours), episode and show stats, progress per show, link to *Account, sync & backup* |
 
@@ -29,7 +29,9 @@ Detail screens: **Show** (summary, seasons/episodes with watch toggles, cast & c
 
 A show with more than three seasons folds them into one row. Below the seasons, *Related series* lists spin-offs and sister shows, from a list of families in `lib/related.ts` based on TVmaze's relation pages (its API has no such data), plus shows with the same "Title: Subtitle" pattern.
 
-*You might also like* comes below that, with up to 12 similar shows: handpicked ones (`lib/picks.ts`), others by the same creators, then the closest matches by category, popularity, rating and age. Shows you follow are left out. Discover's *For you* uses the same suggestions for all your shows (`lib/taste.ts`). Both only read your list.
+*You might also like* comes below that, with up to 12 similar shows: handpicked ones (`lib/picks.ts`), others by the same creators, then the closest matches by category, popularity, rating and age. Shows you follow are left out. Discover's *For you* uses the same suggestions for all your shows (`lib/taste.ts`); pull it down to rebuild them after changes. Both only read your list.
+
+**Hold down a suggested show** for a menu: *Add to my shows*, *Not for me* and *Watch trailer*. *Not for me* hides the show and moves similar ones down (`lib/rejections.ts`); several of one kind push that kind out. It can be undone from the message that follows or under *Profile → Not for me*. The list is stored on the device only, apart from your shows and progress.
 
 **The show list:** TVmaze can't browse or filter all shows, so `supabase/catalog.sql` keeps a copy in Supabase that the `sync-catalog` function refreshes every night. To set it up, run that file after `notifications.sql` and run `supabase functions deploy sync-catalog`. Without it, *All shows* and the suggestions stay empty and the rest works as before.
 

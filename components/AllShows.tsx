@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { DiscoverFilterBar, NoMatches, RELEASED, useDiscoverFilters } from '@/components/DiscoverFilters';
-import { ShowRow } from '@/components/ShowRow';
+import { ShowCard } from '@/components/ShowCard';
 import { Button, Chip, ErrorView, Loading } from '@/components/ui';
 import { colors } from '@/constants/theme';
 import { browseShows, PAGE_SIZE, type CatalogQuery, type CatalogSort } from '@/lib/catalog';
 import type { ListShow } from '@/lib/tvmaze';
 import { formatDate, uniqueBy } from '@/lib/utils';
+import { useNotForMe } from '@/store/notForMe';
 import { useServices } from '@/store/services';
 import { useTracker } from '@/store/tracker';
 
@@ -25,6 +26,17 @@ const CATEGORIES = [
   'Horror', 'Supernatural', 'Medical', 'Legal', 'Espionage', 'War', 'History', 'Western', 'Music', 'Sports', 'Anime', 'Children',
   'Nature', 'Travel', 'Food', 'DIY',
 ];
+
+const SIDE = 16;
+const GAP = 12;
+const MIN_CARD = 105;
+
+/** What matters most for the chosen order, in place of the years. */
+function subtitleFor(show: ListShow, sort: CatalogSort) {
+  if (sort === 'rating' && show.rating.average != null) return `★ ${show.rating.average.toFixed(1)}`;
+  if (sort === 'upcoming' && show.premiered) return formatDate(show.premiered, { day: 'numeric', month: 'short', year: 'numeric' });
+  return undefined;
+}
 
 interface Pages {
   key: string;
@@ -104,10 +116,18 @@ export function AllShows() {
     hideIds: f.hideMine ? followedAtStart : [],
   });
 
+  const { isRejected } = useNotForMe();
   const first = pages.next === 0;
+  const space = useWindowDimensions().width - 2 * SIDE;
+  const columns = Math.max(2, Math.floor((space + GAP) / (MIN_CARD + GAP)));
+  const card = Math.floor((space - (columns - 1) * GAP) / columns);
   return (
     <FlatList
-      data={pages.shows}
+      // A list can't change its number of columns, so turning the phone starts a new one.
+      key={columns}
+      numColumns={columns}
+      columnWrapperStyle={styles.row}
+      data={pages.shows.filter((s) => !isRejected(s.id))}
       keyExtractor={(s) => String(s.id)}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingBottom: 32 }}
@@ -145,17 +165,13 @@ export function AllShows() {
           <ActivityIndicator color={colors.accent} style={{ margin: 20 }} />
         )
       }
-      renderItem={({ item }) => (
-        <ShowRow
-          show={item}
-          meta={sort === 'upcoming' && item.premiered ? formatDate(item.premiered, { day: 'numeric', month: 'long', year: 'numeric' }) : undefined}
-        />
-      )}
+      renderItem={({ item }) => <ShowCard show={item} subtitle={subtitleFor(item, sort)} width={card} />}
     />
   );
 }
 
 const styles = StyleSheet.create({
+  row: { paddingHorizontal: SIDE, gap: GAP, marginBottom: 18 },
   sorts: { paddingHorizontal: 16, paddingTop: 12, gap: 8 },
   count: { color: colors.muted, fontSize: 13, paddingHorizontal: 16, paddingBottom: 10 },
 });
