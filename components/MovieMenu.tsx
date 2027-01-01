@@ -8,7 +8,7 @@ import { isReleased, moviePoster, movieYear, type MovieBrief } from '@/lib/movie
 import { openTrailer, showTrailerUrl } from '@/lib/trailers';
 import { useMovies } from '@/store/movies';
 
-type MenuMovie = Pick<MovieBrief, 'id' | 'title' | 'date' | 'poster'>;
+export type MenuMovie = Pick<MovieBrief, 'id' | 'title' | 'date' | 'poster'>;
 const asBrief = (m: MenuMovie): MovieBrief => ({ rating: null, votes: 0, genres: [], ...m });
 
 interface MovieMenu {
@@ -25,7 +25,7 @@ export function useMovieActions() {
   return {
     add: (m: MenuMovie) => {
       add(asBrief(m));
-      tell({ text: `${m.title} was added to your movies.`, undo: () => remove(m.id) });
+      tell({ text: `${m.title} is saved to watch later.`, undo: () => remove(m.id) });
     },
     remove: (m: MenuMovie) => {
       const old = remove(m.id);
@@ -91,7 +91,7 @@ export function MovieMenuProvider({ children }: { children: ReactNode }) {
                   {movie.title}
                 </Text>
                 <Text style={styles.sub}>
-                  {[movieYear(movie), watched ? 'Watched' : saved && 'In my movies'].filter(Boolean).join(' · ')}
+                  {[movieYear(movie), watched ? 'Watched' : saved && 'Saved to watch later'].filter(Boolean).join(' · ')}
                 </Text>
               </View>
             </View>
@@ -103,7 +103,7 @@ export function MovieMenuProvider({ children }: { children: ReactNode }) {
             {saved ? (
               <MenuItem icon="remove-circle-outline" label="Remove from my movies" onPress={pick(actions.remove)} />
             ) : (
-              <MenuItem icon="add-circle-outline" label="Add to my movies" onPress={pick(actions.add)} />
+              <MenuItem icon="bookmark-outline" label="Save to watch later" onPress={pick(actions.add)} />
             )}
             <MenuItem
               icon="logo-youtube"

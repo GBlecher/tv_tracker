@@ -3,6 +3,7 @@ import { Link } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useMarkMovie, useMovieActions, useMovieMenu } from '@/components/MovieMenu';
+import { SaveMovie } from '@/components/SaveMovie';
 import { Chip, holdable, Poster, WatchToggle } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { isReleased } from '@/lib/movies';
@@ -28,7 +29,7 @@ export function WorldControls({ story, shows }: { story: boolean; shows: boolean
   );
 }
 
-/** Movies and series in watching order, numbered like the parts of a crossover, each movie with its own check. */
+/** Movies and series in watching order, numbered like the parts of a crossover, each movie with buttons to save it and check it off. */
 export function WorldList({ items, currentId, showSeries = false }: { items: WorldItem[]; currentId?: number; showSeries?: boolean }) {
   const mark = useMarkMovie();
   return (
@@ -98,6 +99,7 @@ function WorldRow({
           {info}
         </Link>
       )}
+      {isMovie && !watched && <SaveMovie movie={item.movie!} style={styles.save} />}
       {isMovie ? (
         isReleased(item) && (
           <View accessible={false} aria-label={watched ? `${item.title}: watched` : `Mark ${item.title} as watched`}>
@@ -116,6 +118,7 @@ const styles = StyleSheet.create({
   list: { marginHorizontal: 16, padding: 6, borderRadius: radius.lg, backgroundColor: colors.card },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 8, borderRadius: radius.md },
   info: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, paddingRight: 0 },
+  save: { padding: 8, marginRight: -6 },
   here: { backgroundColor: colors.cardAlt },
   number: { color: colors.accent, fontWeight: '900', fontSize: 15, minWidth: 20, textAlign: 'center' },
   title: { color: colors.text, fontWeight: '700', fontSize: 15 },

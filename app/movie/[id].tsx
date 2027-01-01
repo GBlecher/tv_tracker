@@ -78,14 +78,7 @@ function Hero({ movie, earlier }: { movie: Movie; earlier: MovieBrief[] }) {
       </View>
 
       <View style={{ paddingHorizontal: 16, gap: 12, marginTop: 12 }}>
-        {isReleased(movie) ? (
-          <Button
-            title={watched ? 'Watched' : 'Mark as watched'}
-            icon={watched ? 'checkmark-circle' : 'checkmark-circle-outline'}
-            variant={watched ? 'secondary' : 'primary'}
-            onPress={() => (watched ? actions.setWatched(movie, false) : mark(movie, earlier))}
-          />
-        ) : (
+        {!isReleased(movie) && (
           <View style={styles.notice}>
             <Ionicons name="hourglass-outline" size={18} color={colors.accent} />
             <Text style={styles.noticeText}>
@@ -93,12 +86,24 @@ function Hero({ movie, earlier }: { movie: Movie; earlier: MovieBrief[] }) {
             </Text>
           </View>
         )}
-        <Button
-          title={saved ? 'In my movies' : 'Add to my movies'}
-          icon={saved ? 'checkmark' : 'add'}
-          variant="secondary"
-          onPress={() => (saved ? actions.remove(movie) : actions.add(movie))}
-        />
+        <View style={styles.actions}>
+          <Button
+            title={watched ? 'In my movies' : saved ? 'Saved for later' : 'Watch later'}
+            icon={saved ? 'bookmark' : 'bookmark-outline'}
+            variant="secondary"
+            style={styles.action}
+            onPress={() => (saved ? actions.remove(movie) : actions.add(movie))}
+          />
+          {isReleased(movie) && (
+            <Button
+              title={watched ? 'Watched' : 'Mark watched'}
+              icon={watched ? 'checkmark-circle' : 'checkmark-circle-outline'}
+              variant={watched ? 'secondary' : 'primary'}
+              style={styles.action}
+              onPress={() => (watched ? actions.setWatched(movie, false) : mark(movie, earlier))}
+            />
+          )}
+        </View>
         <Button
           title="Watch trailer"
           icon="logo-youtube"
@@ -274,6 +279,8 @@ function Cast({ movie }: { movie: Movie }) {
 }
 
 const styles = StyleSheet.create({
+  actions: { flexDirection: 'row', gap: 10 },
+  action: { flex: 1, paddingHorizontal: 8 },
   hero: { flexDirection: 'row', gap: 16, padding: 16, overflow: 'hidden' },
   title: { color: colors.text, fontSize: 24, fontWeight: '900' },
   meta: { color: colors.muted, fontSize: 14 },

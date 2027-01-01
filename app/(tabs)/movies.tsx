@@ -21,7 +21,7 @@ export default function MoviesScreen() {
         <EmptyState
           icon="film-outline"
           title="No movies yet"
-          message="Movies you add or mark as watched appear here."
+          message="Movies you save to watch later or mark as watched appear here."
           action={<Button title="Discover movies" icon="compass-outline" onPress={() => router.navigate('/discover?show=movies')} />}
         />
       </View>
@@ -56,7 +56,7 @@ function Grid({ movies, inset = 0 }: { movies: SavedMovie[]; inset?: number }) {
   return (
     <View style={[styles.grid, inset > 0 && { paddingHorizontal: 0 }]}>
       {movies.map((m) => (
-        <MovieCard key={m.id} movie={m} width={card - Math.ceil(inset / columns)} />
+        <MovieCard key={m.id} movie={m} own width={card - Math.ceil(inset / columns)} />
       ))}
     </View>
   );
