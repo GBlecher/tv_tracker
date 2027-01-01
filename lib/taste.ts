@@ -1,5 +1,5 @@
 import { findAlike, getCatalogShows } from './catalog';
-import { getPicks } from './similar';
+import { BROAD_GENRES, fillUp, getPicks } from './similar';
 import type { ListShow } from './tvmaze';
 
 /** What the shows someone follows have in common. Only read from their list, never changes it. */
@@ -17,9 +17,7 @@ const BECAUSE_ROWS = 3;
 const MIN_BECAUSE = 4;
 const MIN_FIT = 0.35;
 
-// Most shows are one of these, so sharing them says little.
-const BROAD = ['Drama', 'Comedy'];
-const weightOf = (genre: string) => (BROAD.includes(genre) ? 0.4 : 1);
+const weightOf = (genre: string) => (BROAD_GENRES.includes(genre) ? 0.4 : 1);
 
 /** Compares a show with the types, languages and categories of the followed ones. */
 export function tasteFilter(followed: ListShow[]) {
@@ -32,7 +30,7 @@ export function tasteFilter(followed: ListShow[]) {
     if (show.genres.length === 0 || withGenres.length === 0) return false;
     const total = show.genres.reduce((sum, g) => sum + weightOf(g), 0);
     const fit = show.genres.reduce((sum, g) => sum + weightOf(g) * share(g), 0) / total;
-    return (show.genres.every((g) => BROAD.includes(g)) ? fit / 2 : fit) >= MIN_FIT;
+    return (show.genres.every((g) => BROAD_GENRES.includes(g)) ? fit / 2 : fit) >= MIN_FIT;
   };
 }
 
@@ -43,9 +41,8 @@ export async function loadTaste(ids: number[]): Promise<Taste> {
   const picks = await getPicks(followed);
   const mine = new Set(ids);
   const suggestions = followed.map((show, i) => {
-    const seen = new Set(mine);
-    const shows = [...picks[i], ...(alike.get(show.id) ?? [])].filter((s) => !seen.has(s.id) && !!seen.add(s.id));
-    return { name: show.name, shows };
+    const others = (list: ListShow[]) => list.filter((s) => !mine.has(s.id));
+    return { name: show.name, shows: fillUp(others(picks[i]), others(alike.get(show.id) ?? [])) };
   });
 
   // A show suggested by several of theirs, or high up for one, comes first.

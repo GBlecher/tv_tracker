@@ -5,6 +5,15 @@ import { getCrewCredits, type ListShow, type Show } from './tvmaze';
 import { uniqueBy } from './utils';
 
 const MAX_SIMILAR = 12;
+// With this many handpicked shows, rougher matches would only water the list down.
+const ENOUGH_PICKS = 6;
+
+/** Handpicked shows, filled up with automatic matches only when there are too few. */
+export const fillUp = (picks: ListShow[], others: ListShow[]) =>
+  uniqueBy(picks.length >= ENOUGH_PICKS ? picks : [...picks, ...others], (s) => s.id);
+
+/** Most shows are one of these, so sharing them says little. */
+export const BROAD_GENRES = ['Drama', 'Comedy'];
 
 type Titled = Pick<Show, 'name' | 'premiered'>;
 
@@ -33,6 +42,7 @@ async function byCreators(show: Show): Promise<ListShow[]> {
     .flat()
     .filter((c) => c.type === 'Creator')
     .map((c) => c._embedded.show)
+    .filter((s) => s.genres.some((g) => show.genres.includes(g) && !BROAD_GENRES.includes(g)))
     .filter((s) => s.weight >= 60 && !!s.image && !!s.premiered && s.type === show.type && s.language === show.language)
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 3);
@@ -52,7 +62,7 @@ export async function getSimilarShows(show: Show, skip: (id: number) => boolean)
     getRelatedShows(show),
   ]);
   const own = new Set([show, ...related.family, ...related.remakes].map((s) => s.id));
-  return uniqueBy([...picks, ...creators, ...alike], (s) => s.id)
-    .filter((s) => !own.has(s.id) && !skip(s.id))
+  const fresh = (list: ListShow[]) => list.filter((s) => !own.has(s.id) && !skip(s.id));
+  return fillUp(fresh(picks), fresh([...creators, ...alike]))
     .slice(0, MAX_SIMILAR);
 }
