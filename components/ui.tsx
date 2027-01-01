@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { Image } from 'expo-image';
 import { Link } from 'expo-router';
 import { ReactNode, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 
 import { colors, radius } from '@/constants/theme';
 import type { TvImage } from '@/lib/tvmaze';
@@ -42,6 +42,12 @@ export function Poster({
   return <Image source={{ uri }} style={style} contentFit="cover" transition={150} />;
 }
 
+/** Keeps browsers from selecting text or opening their own link menu while something is held down. */
+export const holdable = Platform.select({
+  web: { userSelect: 'none', WebkitTouchCallout: 'none' } as ViewStyle,
+  default: undefined,
+});
+
 export function PosterCard({
   id,
   name,
@@ -50,6 +56,7 @@ export function PosterCard({
   width = 110,
   footer,
   titleLines = 1,
+  onLongPress,
 }: {
   id: number;
   name: string;
@@ -58,10 +65,11 @@ export function PosterCard({
   width?: number;
   footer?: ReactNode;
   titleLines?: number;
+  onLongPress?: () => void;
 }) {
   return (
     <Link href={`/show/${id}`} asChild>
-      <Pressable style={{ width }}>
+      <Pressable onLongPress={onLongPress} style={StyleSheet.flatten([{ width }, onLongPress && holdable])}>
         <Poster image={image} width={width} />
         <Text style={styles.cardTitle} numberOfLines={titleLines}>
           {name}

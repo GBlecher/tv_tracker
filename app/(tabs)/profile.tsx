@@ -8,6 +8,7 @@ import { Button, PosterCard, ProgressBar } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { useMyShows } from '@/lib/useMyShows';
 import { splitMinutes } from '@/lib/utils';
+import { useNotForMe } from '@/store/notForMe';
 import { useTracker } from '@/store/tracker';
 
 function confirm(title: string, message: string, onConfirm: () => void) {
@@ -23,6 +24,7 @@ function confirm(title: string, message: string, onConfirm: () => void) {
 
 export default function ProfileScreen() {
   const { stats, reset } = useTracker();
+  const { rejected } = useNotForMe();
   const { progress } = useMyShows();
   const [showsOpen, setShowsOpen] = useState(false);
   const time = splitMinutes(stats.minutes);
@@ -79,6 +81,12 @@ export default function ProfileScreen() {
 
       <View style={{ padding: 16, gap: 12, marginTop: showsOpen ? 24 : 0 }}>
         <Button title="My streaming services" icon="play-circle-outline" variant="secondary" onPress={() => router.push('/services')} />
+        <Button
+          title={rejected.length > 0 ? `Not for me (${rejected.length})` : 'Not for me'}
+          icon="thumbs-down-outline"
+          variant="secondary"
+          onPress={() => router.push('/not-for-me')}
+        />
         <Button title="Account, sync & backup" icon="cloud-upload-outline" onPress={() => router.push('/account')} />
         <Button
           title="Reset all data"

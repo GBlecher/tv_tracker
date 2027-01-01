@@ -3,7 +3,8 @@ import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ServiceBadges } from '@/components/services';
-import { Poster } from '@/components/ui';
+import { useShowMenu } from '@/components/ShowMenu';
+import { holdable, Poster } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { servicesOf } from '@/lib/services';
 import type { ListShow } from '@/lib/tvmaze';
@@ -12,12 +13,13 @@ import { useTracker } from '@/store/tracker';
 
 export function ShowRow({ show, meta }: { show: ListShow; meta?: string }) {
   const { isFollowing, follow, unfollow } = useTracker();
+  const openMenu = useShowMenu();
   const following = isFollowing(show.id);
   const details = [yearRange(show), show.genres.slice(0, 2).join(', ')].filter(Boolean).join(' · ');
 
   return (
     <Link href={`/show/${show.id}`} asChild>
-      <Pressable style={styles.row}>
+      <Pressable onLongPress={() => openMenu(show)} style={StyleSheet.flatten([styles.row, holdable])}>
         <Poster image={show.image} width={64} />
         <View style={{ flex: 1, gap: 4 }}>
           <Text style={styles.title} numberOfLines={2}>

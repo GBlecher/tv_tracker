@@ -4,7 +4,6 @@ import { getRelatedShows, isEntry } from './related';
 import { getCrewCredits, type ListShow, type Show } from './tvmaze';
 import { uniqueBy } from './utils';
 
-const MAX_SIMILAR = 12;
 // With this many handpicked shows, rougher matches would only water the list down.
 const ENOUGH_PICKS = 6;
 
@@ -63,5 +62,5 @@ export async function getSimilarShows(show: Show, skip: (id: number) => boolean)
   ]);
   const own = new Set([show, ...related.family, ...related.remakes].map((s) => s.id));
   const fresh = (list: ListShow[]) => list.filter((s) => !own.has(s.id) && !skip(s.id));
-  return fillUp(fresh(picks), fresh([...creators, ...alike])).slice(0, MAX_SIMILAR);
+  return fillUp(fresh(picks), fresh([...creators, ...alike]));
 }

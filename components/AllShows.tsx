@@ -8,6 +8,7 @@ import { colors } from '@/constants/theme';
 import { browseShows, PAGE_SIZE, type CatalogQuery, type CatalogSort } from '@/lib/catalog';
 import type { ListShow } from '@/lib/tvmaze';
 import { formatDate, uniqueBy } from '@/lib/utils';
+import { useNotForMe } from '@/store/notForMe';
 import { useServices } from '@/store/services';
 import { useTracker } from '@/store/tracker';
 
@@ -115,6 +116,7 @@ export function AllShows() {
     hideIds: f.hideMine ? followedAtStart : [],
   });
 
+  const { isRejected } = useNotForMe();
   const first = pages.next === 0;
   const space = useWindowDimensions().width - 2 * SIDE;
   const columns = Math.max(2, Math.floor((space + GAP) / (MIN_CARD + GAP)));
@@ -125,7 +127,7 @@ export function AllShows() {
       key={columns}
       numColumns={columns}
       columnWrapperStyle={styles.row}
-      data={pages.shows}
+      data={pages.shows.filter((s) => !isRejected(s.id))}
       keyExtractor={(s) => String(s.id)}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{ paddingBottom: 32 }}

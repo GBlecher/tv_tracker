@@ -5,16 +5,15 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 
 import { AllShows } from '@/components/AllShows';
 import { DiscoverFilterBar, NoMatches, useDiscoverFilters, type DiscoverFilterState } from '@/components/DiscoverFilters';
-import { ServiceBadges } from '@/components/services';
 import { ShowCard } from '@/components/ShowCard';
 import { ShowRow } from '@/components/ShowRow';
-import { EmptyState, ErrorView, Loading, Poster, PosterCard, SectionHeader, Segmented } from '@/components/ui';
+import { EmptyState, ErrorView, Loading, Poster, SectionHeader, Segmented } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
-import { servicesOf } from '@/lib/services';
-import { loadTaste } from '@/lib/taste';
+import { arrange, loadTaste } from '@/lib/taste';
 import { getSchedule, getWebSchedule, searchPeople, searchShows, type Episode, type ListShow, type Show } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
 import { addDays, epDate, formatAirTime, formatDate, localDayKey, toISODate, uniqueBy } from '@/lib/utils';
+import { useNotForMe } from '@/store/notForMe';
 import { useTracker } from '@/store/tracker';
 
 const PAST_DAYS = 3;
@@ -208,20 +207,22 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
     [ready]
   );
   const { matches } = filters;
+  const { rejected, isRejected } = useNotForMe();
   const personal = useMemo(() => {
     if (!data) return null;
-    const { taste } = data;
-    const fits = (e: Episode) => !taste || taste.fits(e.show!);
+    const mine = data.taste && arrange(data.taste, rejected);
+    const suits = (s: ListShow) => (mine ? mine.fits(s) : !isRejected(s.id));
+    const fits = (e: Episode) => suits(e.show!);
     return {
-      picked: taste?.picked ?? [],
-      because: taste?.because ?? [],
-      trending: data.trending.filter((s) => !taste || taste.fits(s)),
+      picked: mine?.picked ?? [],
+      because: mine?.because ?? [],
+      trending: data.trending.filter(suits),
       comingSoon: data.comingSoon.filter(fits),
       justPremiered: data.justPremiered.filter(fits),
       streaming: data.streaming.filter(fits),
       tonight: data.tonight.filter(fits),
     };
-  }, [data]);
+  }, [data, rejected, isRejected]);
   const shows = useMemo(() => {
     if (!personal) return [];
     const episodes = [...personal.comingSoon, ...personal.justPremiered, ...personal.streaming, ...personal.tonight];
@@ -233,8 +234,10 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
   if (!data || !personal) return <Loading label={loading ? 'Finding shows for you…' : undefined} />;
 
   const fits = (e: Episode) => matches(e.show);
-  const picked = personal.picked.filter(matches);
-  const because = personal.because.map((b) => ({ ...b, shows: b.shows.filter(matches) })).filter((b) => b.shows.length > 0);
+  // Shows they just added have done their job as a suggestion.
+  const isNew = (s: ListShow) => matches(s) && !isFollowing(s.id);
+  const picked = personal.picked.filter(isNew);
+  const because = personal.because.map((b) => ({ ...b, shows: b.shows.filter(isNew) })).filter((b) => b.shows.length > 0);
   // Their own shows are on the Shows tab; this row is for finding others.
   const trending = personal.trending.filter((s) => matches(s) && !(data.taste && isFollowing(s.id))).slice(0, 20);
   const comingSoon = personal.comingSoon.filter(fits);
@@ -252,6 +255,7 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
       {ids.length === 0 && (
         <Text style={[styles.muted, { paddingHorizontal: 16 }]}>Add the shows you watch and this page will suggest others like them.</Text>
       )}
+      {!nothing && <Text style={styles.tip}>Tip: hold down a show to add it, hide it or watch its trailer.</Text>}
       {picked.length > 0 && (
         <Rail title="Picked for you">
           {picked.map((s) => (
@@ -269,7 +273,7 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
       {visible(trending) && (
         <Rail title="Trending now" empty="Nothing trending right now.">
           {trending.map((s) => (
-            <PosterCard key={s.id} id={s.id} name={s.name} image={s.image} footer={<ServiceBadges services={servicesOf(s)} />} />
+            <ShowCard key={s.id} show={s} />
           ))}
         </Rail>
       )}
@@ -293,14 +297,7 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
       {visible(streaming) && (
         <Rail title="Streaming today" empty="Nothing new on streaming today.">
           {streaming.map((e) => (
-            <PosterCard
-              key={e.id}
-              id={e.show!.id}
-              name={e.show!.name}
-              image={e.show!.image}
-              subtitle={`S${e.season}E${e.number}`}
-              footer={<ServiceBadges services={servicesOf(e.show)} />}
-            />
+            <ShowCard key={e.id} show={e.show!} subtitle={`S${e.season}E${e.number}`} />
           ))}
         </Rail>
       )}
@@ -341,7 +338,7 @@ function PremiereCard({ episode: e }: { episode: Episode }) {
   );
   return (
     <View>
-      <PosterCard id={e.show!.id} name={e.show!.name} image={e.show!.image} subtitle={`${label} · ${date}`} footer={<ServiceBadges services={servicesOf(e.show)} />} />
+      <ShowCard show={e.show!} subtitle={`${label} · ${date}`} />
       {e.season === 1 && (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>NEW</Text>
@@ -366,6 +363,7 @@ const styles = StyleSheet.create({
   hList: { paddingHorizontal: 16, gap: 12 },
   personName: { color: colors.text, fontSize: 12, textAlign: 'center', marginTop: 6 },
   muted: { color: colors.muted },
+  tip: { color: colors.muted, fontSize: 13, fontStyle: 'italic', paddingHorizontal: 16 },
   badge: {
     position: 'absolute',
     top: 6,

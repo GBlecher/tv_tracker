@@ -31,6 +31,8 @@ A show with more than three seasons folds them into one row. Below the seasons, 
 
 *You might also like* comes below that, with up to 12 similar shows: handpicked ones (`lib/picks.ts`), others by the same creators, then the closest matches by category, popularity, rating and age. Shows you follow are left out. Discover's *For you* uses the same suggestions for all your shows (`lib/taste.ts`). Both only read your list.
 
+**Hold down a suggested show** for a menu: *Add to my shows*, *Not for me* and *Watch trailer*. *Not for me* hides the show and moves similar ones down (`lib/rejections.ts`); several of one kind push that kind out. It can be undone from the message that follows or under *Profile → Not for me*. The list is stored on the device only, apart from your shows and progress.
+
 **The show list:** TVmaze can't browse or filter all shows, so `supabase/catalog.sql` keeps a copy in Supabase that the `sync-catalog` function refreshes every night. To set it up, run that file after `notifications.sql` and run `supabase functions deploy sync-catalog`. Without it, *All shows* and the suggestions stay empty and the rest works as before.
 
 Remakes are listed separately from related series. Crossover episodes are tagged on *Shows* and in the season list, and the episode page links every part in watching order. Before an episode that depends on unwatched parts in other shows, a "Watch first" reminder lists them. They are found by shared "Part N" titles between related shows, by summaries that mention a crossover, and from the list in `lib/crossovers.ts`.
