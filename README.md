@@ -9,8 +9,9 @@ npm install
 npx expo start        # press a (Android), i (iOS), w (web) — or scan the QR code with Expo Go
 ```
 
-## Data sources (free, no API keys)
+## Data sources (free)
 
+- **[TMDB API](https://developer.themoviedb.org/docs)**: movies only. It needs a free key (non-commercial use; a commercial app needs a paid license) and is called from the `movies` Supabase function, so the key never reaches the app. TMDB's logo and notice on the Profile tab are required.
 - **[TVmaze API](https://www.tvmaze.com/api)**: shows, seasons, episodes, cast/crew, and daily broadcast and streaming schedules. It's updated continuously, so new releases and premieres show up automatically. Data is CC BY-SA, and the app credits TVmaze on the Profile tab.
 - **[Wikipedia REST API](https://en.wikipedia.org/api/rest_v1/)**: actor and crew biographies.
 
@@ -22,6 +23,8 @@ npx expo start        # press a (Android), i (iOS), w (web) — or scan the QR c
 | **Discover** | Search shows & people, **For you**: *Picked for you*, *Because you watch …*, then what's trending, premiering and on today, limited to shows like the ones you follow. **All shows**: a gallery of every show on TVmaze, sorted by popularity, rating, release date or name and filtered by category, service, type, release years, rating, status and language |
 | **Calendar** | Your shows' episodes as one timeline that opens at today (past episodes above, upcoming below, watched ones dimmed, floating *Today* button to jump back), plus a 9-day TV guide (US/UK/CA/AU TV + streaming) |
 | **Profile** | TV time watched (months/days/hours), episode and show stats, progress per show, link to *Account, sync & backup* |
+
+**Movies** has its own tab, kept apart from the shows: its own list on the device (`store/movies.tsx`) and its own table in Supabase. A movie's page lists its series in order with a *Watch first* reminder, then the rest of its world, then similar movies from outside it. Worlds such as Star Wars, Marvel and Middle-earth can be listed in release or story order, with or without their TV series; these lists are kept by hand in `lib/worlds.ts`, because TMDB has no story order. To set it up, run `supabase/movies.sql`, save a TMDB key as the `TMDB_API_KEY` secret under Supabase → Edge Functions → Secrets, and run `supabase functions deploy movies`.
 
 Detail screens: **Show** (summary, seasons/episodes with watch toggles, cast & crew, info, links), **Episode** (synopsis, air info, guest stars, director/writer, prev/next), **Person** (bio, birthday/age, filmography).
 

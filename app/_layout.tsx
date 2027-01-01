@@ -7,10 +7,12 @@ import { useEffect } from 'react';
 import 'react-native-reanimated';
 
 import { colors } from '@/constants/theme';
+import { MovieMenuProvider } from '@/components/MovieMenu';
 import { PreviewBanner } from '@/components/PreviewBanner';
 import { ShowMenuProvider } from '@/components/ShowMenu';
 import { WatchPromptProvider } from '@/components/WatchPrompt';
 import { NotificationProvider } from '@/store/notifications';
+import { MoviesProvider } from '@/store/movies';
 import { NotForMeProvider } from '@/store/notForMe';
 import { ServicesProvider } from '@/store/services';
 import { SyncProvider } from '@/store/sync';
@@ -58,25 +60,31 @@ export default function RootLayout() {
             <NotForMeProvider>
               <WatchPromptProvider>
                 <ShowMenuProvider>
-                  <ThemeProvider value={theme}>
-                    <StatusBar style="light" />
-                    <PreviewBanner />
-                    <Stack
-                      screenOptions={{
-                        headerStyle: { backgroundColor: colors.bg },
-                        headerTintColor: colors.text,
-                        headerShadowVisible: false,
-                        headerBackButtonDisplayMode: 'minimal',
-                      }}>
-                      <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
-                      <Stack.Screen name="show/[id]" options={{ title: '' }} />
-                      <Stack.Screen name="episode/[id]" options={{ title: '' }} />
-                      <Stack.Screen name="person/[id]" options={{ title: '' }} />
-                      <Stack.Screen name="account" options={{ title: 'Account & backup' }} />
-                      <Stack.Screen name="services" options={{ title: 'My streaming services' }} />
-                      <Stack.Screen name="not-for-me" options={{ title: 'Hidden suggestions' }} />
-                    </Stack>
-                  </ThemeProvider>
+                  <MoviesProvider>
+                    <MovieMenuProvider>
+                      <ThemeProvider value={theme}>
+                        <StatusBar style="light" />
+                        <PreviewBanner />
+                        <Stack
+                          screenOptions={{
+                            headerStyle: { backgroundColor: colors.bg },
+                            headerTintColor: colors.text,
+                            headerShadowVisible: false,
+                            headerBackButtonDisplayMode: 'minimal',
+                          }}>
+                          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
+                          <Stack.Screen name="show/[id]" options={{ title: '' }} />
+                          <Stack.Screen name="episode/[id]" options={{ title: '' }} />
+                          <Stack.Screen name="person/[id]" options={{ title: '' }} />
+                          <Stack.Screen name="movie/[id]" options={{ title: '' }} />
+                          <Stack.Screen name="world/[key]" options={{ title: '' }} />
+                          <Stack.Screen name="account" options={{ title: 'Account & backup' }} />
+                          <Stack.Screen name="services" options={{ title: 'My streaming services' }} />
+                          <Stack.Screen name="not-for-me" options={{ title: 'Hidden suggestions' }} />
+                        </Stack>
+                      </ThemeProvider>
+                    </MovieMenuProvider>
+                  </MoviesProvider>
                 </ShowMenuProvider>
               </WatchPromptProvider>
             </NotForMeProvider>

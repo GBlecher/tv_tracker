@@ -6,6 +6,7 @@ import { Button, SectionHeader } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { exportBackup, pickBackup } from '@/lib/backup';
 import { isPreview } from '@/lib/preview';
+import { useMovies } from '@/store/movies';
 import { useNotifications } from '@/store/notifications';
 import { useSync } from '@/store/sync';
 import { useTracker } from '@/store/tracker';
@@ -278,10 +279,11 @@ function PasswordInput({
 }
 function BackupSection() {
   const { data, stats, mergeIn } = useTracker();
+  const { data: movieData, movies, mergeIn: mergeMovies } = useMovies();
 
   const doExport = async () => {
     try {
-      await exportBackup(data);
+      await exportBackup(data, movieData);
     } catch (e) {
       notify('Backup failed', errMsg(e));
     }
@@ -291,16 +293,18 @@ function BackupSection() {
     try {
       const backup = await pickBackup();
       if (!backup) return;
-      const shows = Object.keys(backup.shows).length;
-      const eps = Object.keys(backup.watched).length;
+      const shows = Object.keys(backup.data.shows).length;
+      const eps = Object.keys(backup.data.watched).length;
+      const films = Object.values(backup.movies).filter((m) => !m.removed).length;
       const ok = await ask(
         'Restore backup?',
-        `This backup has ${shows} shows and ${eps} watched episodes. They will be combined with what's already on this device.`,
+        `This backup has ${shows} shows, ${eps} watched episodes and ${films} movies. They will be combined with what's already on this device.`,
         'Restore'
       );
       if (!ok) return;
-      mergeIn(backup);
-      notify('Backup restored', 'Your shows and watched episodes have been restored.');
+      mergeIn(backup.data);
+      mergeMovies(backup.movies);
+      notify('Backup restored', 'Your shows, watched episodes and movies have been restored.');
     } catch (e) {
       notify('Restore failed', errMsg(e));
     }
@@ -309,7 +313,7 @@ function BackupSection() {
   return (
     <View style={styles.card}>
       <Text style={styles.muted}>
-        Save a backup file ({stats.shows} shows, {stats.episodes} watched episodes) and open it on another device to
+        Save a backup file ({stats.shows} shows, {stats.episodes} watched episodes, {movies.length} movies) and open it on another device to
         copy your data over — no account needed.
       </Text>
       <Button title="Save backup file" icon="download-outline" onPress={doExport} />

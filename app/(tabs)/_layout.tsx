@@ -29,6 +29,7 @@ export default function TabLayout() {
         headerShown: useClientOnlyValue(false, true),
       }}>
       <Tabs.Screen name="index" options={{ title: 'Shows', tabBarIcon: icon('tv', 'tv-outline') }} />
+      <Tabs.Screen name="movies" options={{ title: 'Movies', headerShown: false, tabBarIcon: icon('film', 'film-outline') }} />
       <Tabs.Screen
         name="discover"
         // Has its own title, which moves away when scrolling.
