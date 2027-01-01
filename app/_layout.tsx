@@ -8,6 +8,7 @@ import 'react-native-reanimated';
 
 import { colors } from '@/constants/theme';
 import { MovieMenuProvider } from '@/components/MovieMenu';
+import { InstallProvider } from '@/components/InstallInvite';
 import { PreviewBanner } from '@/components/PreviewBanner';
 import { ShowMenuProvider } from '@/components/ShowMenu';
 import { WatchPromptProvider } from '@/components/WatchPrompt';
@@ -65,23 +66,25 @@ export default function RootLayout() {
                       <ThemeProvider value={theme}>
                         <StatusBar style="light" />
                         <PreviewBanner />
-                        <Stack
-                          screenOptions={{
-                            headerStyle: { backgroundColor: colors.bg },
-                            headerTintColor: colors.text,
-                            headerShadowVisible: false,
-                            headerBackButtonDisplayMode: 'minimal',
-                          }}>
-                          <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
-                          <Stack.Screen name="show/[id]" options={{ title: '' }} />
-                          <Stack.Screen name="episode/[id]" options={{ title: '' }} />
-                          <Stack.Screen name="person/[id]" options={{ title: '' }} />
-                          <Stack.Screen name="movie/[id]" options={{ title: '' }} />
-                          <Stack.Screen name="world/[key]" options={{ title: '' }} />
-                          <Stack.Screen name="account" options={{ title: 'Account & backup' }} />
-                          <Stack.Screen name="services" options={{ title: 'My streaming services' }} />
-                          <Stack.Screen name="not-for-me" options={{ title: 'Hidden suggestions' }} />
-                        </Stack>
+                        <InstallProvider>
+                          <Stack
+                            screenOptions={{
+                              headerStyle: { backgroundColor: colors.bg },
+                              headerTintColor: colors.text,
+                              headerShadowVisible: false,
+                              headerBackButtonDisplayMode: 'minimal',
+                            }}>
+                            <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Back' }} />
+                            <Stack.Screen name="show/[id]" options={{ title: '' }} />
+                            <Stack.Screen name="episode/[id]" options={{ title: '' }} />
+                            <Stack.Screen name="person/[id]" options={{ title: '' }} />
+                            <Stack.Screen name="movie/[id]" options={{ title: '' }} />
+                            <Stack.Screen name="world/[key]" options={{ title: '' }} />
+                            <Stack.Screen name="account" options={{ title: 'Account & backup' }} />
+                            <Stack.Screen name="services" options={{ title: 'My streaming services' }} />
+                            <Stack.Screen name="not-for-me" options={{ title: 'Hidden suggestions' }} />
+                          </Stack>
+                        </InstallProvider>
                       </ThemeProvider>
                     </MovieMenuProvider>
                   </MoviesProvider>

@@ -65,7 +65,8 @@ function RefreshSection() {
 }
 
 function NotificationsSection() {
-  const { status, enabled, busy, error, enable, disable, sendTest } = useNotifications();
+  const { status, enabled, busy, error, waiting, enable, disable, sendTest } = useNotifications();
+  const { session } = useSync();
   const [tested, setTested] = useState(false);
   return (
     <View style={styles.card}>
@@ -74,6 +75,11 @@ function NotificationsSection() {
         out, and release dates that changed. Nothing new, no notification.
       </Text>
       {error && <Text style={[styles.muted, status !== 'unsupported' && { color: colors.danger }]}>{error}</Text>}
+      {waiting && !enabled && !error && (
+        <Text style={styles.muted}>
+          {session ? 'Allowed. They will be turned on in a moment.' : 'Allowed. To get them, sign in above or add your first show.'}
+        </Text>
+      )}
       {tested && !error && <Text style={styles.muted}>Test sent. It should arrive within a minute.</Text>}
       {status !== 'unsupported' && (
         <Button

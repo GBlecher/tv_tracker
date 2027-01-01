@@ -1,6 +1,10 @@
 {
   "name": "TV Tracker",
   "short_name": "TV Tracker",
+  "description": "Keep track of the shows and movies you watch.",
+  "related_applications": [
+    { "platform": "webapp", "url": "https://tv-tracker-r2b5.onrender.com/manifest.json" }
+  ],
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

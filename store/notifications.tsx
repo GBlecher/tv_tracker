@@ -7,12 +7,19 @@ import { router, type Href } from 'expo-router';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
+import { installWay, isInstalled } from '@/lib/install';
+import { isPreview } from '@/lib/preview';
 import { supabase } from '@/lib/supabase';
 import { onWebPushOpen, subscribeWebPush, unsubscribeWebPush, webPushProblem } from '@/lib/webPush';
+import { useSync } from '@/store/sync';
 import { useTracker } from '@/store/tracker';
 
 const ENABLED_KEY = 'tvtracker:notifications:enabled:v1';
 const DEVICE_ID_KEY = 'tvtracker:notifications:device-id:v1';
+// The system's question was shown. It is never shown by itself a second time.
+const ASKED_KEY = 'tvtracker:notifications:asked:v1';
+// Allowed, but the server doesn't know this device yet.
+const WANTED_KEY = 'tvtracker:notifications:wanted:v1';
 const isWeb = Platform.OS === 'web';
 
 type NotificationStatus = 'loading' | 'disabled' | 'enabled' | 'unsupported';
@@ -23,6 +30,10 @@ interface NotificationValue {
   busy: boolean;
   /** What went wrong, or why notifications aren't available here. */
   error: string | null;
+  /** Allowed in the system, and waiting for an account or a first show. */
+  waiting: boolean;
+  /** Shows the system's own question, once ever. Call it straight from a tap: iPhones ignore it otherwise. */
+  askOnce: () => void;
   enable: () => Promise<void>;
   disable: () => Promise<void>;
   sendTest: () => Promise<boolean>;
@@ -103,7 +114,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<NotificationStatus>('loading');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [waiting, setWaiting] = useState(false);
   const enabled = status === 'enabled';
+  const { session } = useSync();
+  const userId = session?.user.id ?? null;
+  const hasShows = Object.keys(data.shows).length > 0;
 
   const sync = useCallback(async () => {
     await callServer('sync', {
@@ -136,15 +151,70 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         throw new Error("Notifications are blocked. Allow them for TV Tracker in your phone's settings, then try again.");
       await sync();
       await AsyncStorage.setItem(ENABLED_KEY, 'true');
+      await AsyncStorage.removeItem(WANTED_KEY);
+      setWaiting(false);
       setStatus('enabled');
     });
   }, [run, sync]);
+
+  const askOnce = useCallback(() => {
+    if (!isWeb || webPushProblem() || Notification.permission !== 'default') return;
+    try {
+      if (localStorage.getItem(ASKED_KEY)) return;
+      localStorage.setItem(ASKED_KEY, 'true');
+    } catch {
+      return; // It couldn't be remembered, and would ask every time.
+    }
+    Notification.requestPermission().then(
+      (answer) => {
+        if (answer !== 'granted') return;
+        localStorage.setItem(WANTED_KEY, 'true');
+        setWaiting(true);
+      },
+      () => {}
+    );
+  }, []);
+
+  // The installed app asks when it is first opened. Chrome allows that right away, others from the first tap.
+  useEffect(() => {
+    if (!isWeb || installWay() !== null || !isInstalled()) return;
+    if ('onbeforeinstallprompt' in window) {
+      const t = setTimeout(askOnce, 1000);
+      return () => clearTimeout(t);
+    }
+    window.addEventListener('click', askOnce, { capture: true, once: true });
+    return () => window.removeEventListener('click', askOnce, { capture: true });
+  }, [askOnce]);
+
+  // Once allowed, turn them on without another question: when signed in, or with a first show if the project
+  // lets people without an account in. Not on previews, or the same news would arrive twice.
+  useEffect(() => {
+    if (!waiting || isPreview || !ready || status !== 'disabled' || (!userId && !hasShows)) return;
+    let current = true;
+    sync().then(
+      async () => {
+        await AsyncStorage.setItem(ENABLED_KEY, 'true');
+        await AsyncStorage.removeItem(WANTED_KEY);
+        if (!current) return;
+        setWaiting(false);
+        setStatus('enabled');
+      },
+      () => {} // Tried again after signing in, and when the app is opened again.
+    );
+    return () => {
+      current = false;
+    };
+    // `sync` changes with every episode, and that is no reason to try again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [waiting, ready, status, userId, hasShows]);
+
 
   const disable = useCallback(async () => {
     await run(async () => {
       await callServer('disable');
       if (isWeb) await unsubscribeWebPush();
-      await AsyncStorage.removeItem(ENABLED_KEY);
+      await AsyncStorage.multiRemove([ENABLED_KEY, WANTED_KEY]);
+      setWaiting(false);
       setStatus('disabled');
     });
   }, [run]);
@@ -168,6 +238,10 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     AsyncStorage.getItem(ENABLED_KEY)
       .then((value) => setStatus(value === 'true' ? 'enabled' : 'disabled'))
       .catch(() => setStatus('disabled'));
+    AsyncStorage.getItem(WANTED_KEY).then(
+      (value) => setWaiting(value === 'true' && (!isWeb || Notification.permission === 'granted')),
+      () => {}
+    );
   }, []);
 
   // Keep the server's copy of followed shows and watched episodes current.
@@ -194,8 +268,8 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo<NotificationValue>(
-    () => ({ enabled, status, busy, error, enable, disable, sendTest }),
-    [enabled, status, busy, error, enable, disable, sendTest]
+    () => ({ enabled, status, busy, error, waiting, askOnce, enable, disable, sendTest }),
+    [enabled, status, busy, error, waiting, askOnce, enable, disable, sendTest]
   );
   return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
 }

@@ -5,8 +5,10 @@ import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
+import { useInstall } from '@/components/InstallInvite';
 import { Button, PosterCard, ProgressBar } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
+import { shareApp } from '@/lib/install';
 import { useMyShows } from '@/lib/useMyShows';
 import { splitMinutes } from '@/lib/utils';
 import { useNotForMe } from '@/store/notForMe';
@@ -29,6 +31,8 @@ export default function ProfileScreen() {
   const hiddenCount = rejected.length + muted.length;
   const { progress } = useMyShows();
   const [showsOpen, setShowsOpen] = useState(false);
+  const install = useInstall();
+  const [shared, setShared] = useState(false);
   const time = splitMinutes(stats.minutes);
   const sorted = [...progress].sort((a, b) => b.lastWatchedAt - a.lastWatchedAt);
   const completed = progress.filter((p) => p.aired.length > 0 && p.watchedCount === p.aired.length).length;
@@ -90,6 +94,15 @@ export default function ProfileScreen() {
           onPress={() => router.push('/not-for-me')}
         />
         <Button title="Account, sync & backup" icon="cloud-upload-outline" onPress={() => router.push('/account')} />
+        {install && <Button title="Download as a web app" icon="download-outline" variant="secondary" onPress={install} />}
+        {Platform.OS === 'web' && (
+          <Button
+            title={shared ? 'Link copied' : 'Share TV Tracker'}
+            icon={shared ? 'checkmark' : 'share-social-outline'}
+            variant="secondary"
+            onPress={() => shareApp().then((how) => setShared(how === 'copied'), () => {})}
+          />
+        )}
         <Button
           title="Reset all data"
           icon="trash-outline"
