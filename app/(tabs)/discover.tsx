@@ -6,6 +6,7 @@ import { FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View } fr
 import { AllShows } from '@/components/AllShows';
 import { DiscoverFilterBar, NoMatches, useDiscoverFilters, type DiscoverFilterState } from '@/components/DiscoverFilters';
 import { PullToRefresh } from '@/components/PullToRefresh';
+import { RowMenu } from '@/components/RowMenu';
 import { ShowCard } from '@/components/ShowCard';
 import { ShowRow } from '@/components/ShowRow';
 import { EmptyState, ErrorView, Loading, Poster, SectionHeader, Segmented } from '@/components/ui';
@@ -207,23 +208,24 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
     [ready]
   );
   const { matches } = filters;
-  const { rejected, isRejected } = useNotForMe();
+  const { rejected, isRejected, muted } = useNotForMe();
   const removedIds = useMemo(() => Object.keys(saved.removed.shows).map(Number), [saved.removed.shows]);
   const personal = useMemo(() => {
     if (!data) return null;
-    const mine = data.taste && arrange(data.taste, { rejected, isFollowing, removedIds });
+    const mine = data.taste && arrange(data.taste, { rejected, muted, isFollowing, removedIds });
     const suits = (s: ListShow) => (mine ? mine.fits(s) : !isRejected(s.id));
     const fits = (e: Episode) => suits(e.show!);
     return {
       picked: mine?.picked ?? [],
       because: mine?.because ?? [],
+      alternatives: mine?.alternatives ?? [],
       trending: data.trending.filter(suits),
       comingSoon: data.comingSoon.filter(fits),
       justPremiered: data.justPremiered.filter(fits),
       streaming: data.streaming.filter(fits),
       tonight: data.tonight.filter(fits),
     };
-  }, [data, rejected, isRejected, isFollowing, removedIds]);
+  }, [data, rejected, isRejected, muted, isFollowing, removedIds]);
   const shows = useMemo(() => {
     if (!personal) return [];
     const episodes = [...personal.comingSoon, ...personal.justPremiered, ...personal.streaming, ...personal.tonight];
@@ -270,7 +272,10 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
         </Rail>
       )}
       {because.map((b) => (
-        <Rail key={b.id} title={`Because you watch ${b.name}`}>
+        <Rail
+          key={b.id}
+          title={`Because you watch ${b.name}`}
+          right={<RowMenu source={b} alternatives={personal.alternatives} />}>
           {b.shows.map((s) => (
             <ShowCard key={s.id} show={s} />
           ))}
@@ -321,10 +326,20 @@ function ForYou({ filters }: { filters: DiscoverFilterState }) {
   );
 }
 
-function Rail({ title, empty, children }: { title: string; empty?: string; children: React.ReactNode[] }) {
+function Rail({
+  title,
+  empty,
+  right,
+  children,
+}: {
+  title: string;
+  empty?: string;
+  right?: React.ReactNode;
+  children: React.ReactNode[];
+}) {
   return (
     <View>
-      <SectionHeader title={title} />
+      <SectionHeader title={title} right={right} />
       {children.length === 0 ? (
         <Text style={[styles.muted, { paddingHorizontal: 16 }]}>{empty}</Text>
       ) : (

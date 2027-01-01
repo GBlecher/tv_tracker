@@ -2,7 +2,7 @@ import { findAlike, getCatalogShows } from './catalog';
 import { makeDamping, withoutRejected } from './rejections';
 import { BROAD_GENRES, fillUp, getPicks } from './similar';
 import type { ListShow } from './tvmaze';
-import type { RejectedShow } from '@/store/notForMe';
+import type { MutedSource, RejectedShow } from '@/store/notForMe';
 
 /** A followed show and how much it says about what they like. */
 export interface Source {
@@ -97,13 +97,28 @@ export async function loadTaste(sources: Source[]): Promise<Taste> {
 
 /**
  * Lays out the suggestions as things stand now: shows they stopped following no longer count, shows they
- * removed or rejected aren't suggested, and ones like the rejected shows move down.
+ * removed or rejected aren't suggested, and ones like the rejected shows move down. Muted shows bring no
+ * suggestions; a show chosen to replace one takes over its place.
  */
-export function arrange(taste: Taste, now: { rejected: RejectedShow[]; isFollowing: (id: number) => boolean; removedIds: number[] }) {
-  const { rejected, isFollowing } = now;
+export function arrange(
+  taste: Taste,
+  now: { rejected: RejectedShow[]; muted: MutedSource[]; isFollowing: (id: number) => boolean; removedIds: number[] }
+) {
+  const { rejected, muted, isFollowing } = now;
   const damping = makeDamping(rejected);
   const gone = new Set([...rejected.map((s) => s.id), ...now.removedIds]);
-  const sources = taste.suggestions.filter((s) => isFollowing(s.id));
+  const off = new Set(muted.map((s) => s.id));
+  const place = new Map(taste.suggestions.map((s) => [s.id, s.strength]));
+  const chosen = new Set<number>();
+  for (const { id, replacedBy } of muted) {
+    if (replacedBy === undefined || off.has(replacedBy) || !place.has(replacedBy)) continue;
+    chosen.add(replacedBy);
+    place.set(replacedBy, Math.max(place.get(replacedBy)!, place.get(id) ?? 0));
+  }
+  const sources = taste.suggestions
+    .filter((s) => isFollowing(s.id) && !off.has(s.id))
+    .map((s) => ({ ...s, strength: place.get(s.id)! }))
+    .sort((a, b) => b.strength - a.strength);
   const strongest = Math.max(1, ...sources.map((s) => s.strength));
 
   // A show suggested by several of theirs, or high up for one they watch a lot, comes first.
@@ -126,9 +141,10 @@ export function arrange(taste: Taste, now: { rejected: RejectedShow[]; isFollowi
   for (const { id, name, shows, watched, strength } of sources) {
     // Not for shows they only added, or hardly watched next to the others.
     if (watched === 0 || strength < MIN_SHARE * strongest) continue;
-    const fresh = withoutRejected(shows, rejected, damping)
-      .filter((s) => !shown.has(s.id) && !gone.has(s.id))
-      .slice(0, MAX_BECAUSE);
+    const open = withoutRejected(shows, rejected, damping).filter((s) => !gone.has(s.id));
+    let fresh = open.filter((s) => !shown.has(s.id)).slice(0, MAX_BECAUSE);
+    // A row they asked for appears even if it repeats shows from elsewhere on the page.
+    if (fresh.length < MIN_BECAUSE && chosen.has(id)) fresh = open.slice(0, MAX_BECAUSE);
     if (fresh.length < MIN_BECAUSE) continue;
     fresh.forEach((s) => shown.add(s.id));
     because.push({ id, name, shows: fresh });
@@ -136,8 +152,15 @@ export function arrange(taste: Taste, now: { rejected: RejectedShow[]; isFollowi
   }
   const picked = [...top, ...ranked.filter((s) => !shown.has(s.id))].slice(0, MAX_PICKED);
 
+  const inRow = new Set(because.map((b) => b.id));
+  /** Their other shows that could have a row, for choosing a replacement. */
+  const alternatives = taste.suggestions
+    .filter((s) => isFollowing(s.id) && s.watched > 0 && !inRow.has(s.id))
+    .filter((s) => s.shows.filter((x) => !gone.has(x.id)).length >= MIN_BECAUSE)
+    .map(({ id, name }) => ({ id, name }));
+
   const fit = tasteFit(taste.followed.filter((s) => isFollowing(s.id)));
   /** Whether something that's on belongs on their page. */
   const fits = (show: ListShow) => !gone.has(show.id) && fit(show) * damping(show) >= MIN_FIT;
-  return { picked, because, fits };
+  return { picked, because, alternatives, fits };
 }
