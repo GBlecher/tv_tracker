@@ -64,6 +64,14 @@ Your followed shows and watched episodes are stored on the device. Go to **Profi
 3. Copy `.env.example` to `.env.local`. Fill in the **Project URL** and the **Publishable key** (`sb_publishable_...`). Both are under the **Connect** button at the top of the dashboard, or under **Project Settings → API Keys** (the URL is also under **Project Settings → Data API**). Never use a *Secret* key in the app. The legacy `anon` key also works, set as `EXPO_PUBLIC_SUPABASE_ANON_KEY`.
 4. Restart `npx expo start`.
 
+**Password reset emails.** *Forgot password?* emails a code. Supabase's own email service only writes to members of your Supabase organization, so connect an email account, for example Gmail:
+
+1. Turn on 2-Step Verification for the Google account and create an app password at https://myaccount.google.com/apppasswords.
+2. Supabase → **Authentication → Emails → SMTP Settings**: turn on custom SMTP. Sender email and username: the Gmail address. Sender name: `TV Tracker`. Host: `smtp.gmail.com`. Port: `465`. Password: the app password, without spaces.
+3. **Authentication → Emails → Reset password**: set the subject to `{{ .Token }} is your TV Tracker code` and paste [supabase/templates/recovery.html](supabase/templates/recovery.html) as the message (it contains the app's address).
+
+To send from another address later, change only the SMTP settings. Nothing about the sender is in the app. Never put the app password in this repository.
+
 New accounts must confirm their email by default. You can turn this off under **Authentication → Sign In / Providers → Email → Confirm email**.
 
 ### Notifications

@@ -21,6 +21,11 @@ interface SyncValue {
   signIn: (email: string, password: string) => Promise<void>;
   /** Resolves `true` when the user must confirm their email before signing in. */
   signUp: (email: string, password: string) => Promise<boolean>;
+  /** Emails a code for choosing a new password. Doesn't say whether the address has an account. */
+  sendResetCode: (email: string) => Promise<void>;
+  /** Signs in with that code. */
+  checkResetCode: (email: string, code: string) => Promise<void>;
+  setPassword: (password: string) => Promise<void>;
   signOut: () => Promise<void>;
   syncNow: () => Promise<void>;
 }
@@ -117,6 +122,24 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     return !data.session;
   }, []);
 
+  const sendResetCode = useCallback(async (email: string) => {
+    if (!supabase) throw new Error('Cloud sync is not configured.');
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
+    if (error) throw error;
+  }, []);
+
+  const checkResetCode = useCallback(async (email: string, code: string) => {
+    if (!supabase) throw new Error('Cloud sync is not configured.');
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: 'recovery' });
+    if (error) throw error;
+  }, []);
+
+  const setPassword = useCallback(async (password: string) => {
+    if (!supabase) throw new Error('Cloud sync is not configured.');
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw error;
+  }, []);
+
   const signOut = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
@@ -136,10 +159,13 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       lastSynced,
       signIn,
       signUp,
+      sendResetCode,
+      checkResetCode,
+      setPassword,
       signOut,
       syncNow,
     }),
-    [session, status, error, lastSynced, signIn, signUp, signOut, syncNow]
+    [session, status, error, lastSynced, signIn, signUp, sendResetCode, checkResetCode, setPassword, signOut, syncNow]
   );
 
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;
