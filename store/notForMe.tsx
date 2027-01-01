@@ -32,6 +32,8 @@ interface NotForMeValue {
   muted: MutedSource[];
   mute: (source: MutedSource) => void;
   unmute: (showId: number) => void;
+  /** Brings everything back. */
+  reset: () => void;
 }
 
 const NotForMeContext = createContext<NotForMeValue | null>(null);
@@ -89,13 +91,18 @@ export function NotForMeProvider({ children }: { children: ReactNode }) {
   );
   const unmute = useCallback((showId: number) => setMutedList((list) => list.filter((s) => s.id !== showId)), [setMutedList]);
 
+  const reset = useCallback(() => {
+    setSaved([]);
+    setMutedList([]);
+  }, [setSaved, setMutedList]);
+
   const value = useMemo<NotForMeValue>(() => {
     // Following a show says more than having rejected it once.
     const rejected = saved.filter((s) => !shows[s.id]);
     const ids = new Set(rejected.map((s) => s.id));
     const muted = mutedList.filter((s) => shows[s.id]);
-    return { rejected, isRejected: (id) => ids.has(id), reject, restore, muted, mute, unmute };
-  }, [saved, mutedList, shows, reject, restore, mute, unmute]);
+    return { rejected, isRejected: (id) => ids.has(id), reject, restore, muted, mute, unmute, reset };
+  }, [saved, mutedList, shows, reject, restore, mute, unmute, reset]);
 
   return <NotForMeContext.Provider value={value}>{children}</NotForMeContext.Provider>;
 }

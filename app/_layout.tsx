@@ -80,7 +80,12 @@ export default function RootLayout() {
                             <Stack.Screen name="person/[id]" options={{ title: '' }} />
                             <Stack.Screen name="movie/[id]" options={{ title: '' }} />
                             <Stack.Screen name="world/[key]" options={{ title: '' }} />
-                            <Stack.Screen name="account" options={{ title: 'Account & backup' }} />
+                            <Stack.Screen name="account" options={{ title: 'Account' }} />
+                              <Stack.Screen name="experience" options={{ title: 'My experience' }} />
+                              <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
+                              <Stack.Screen name="backup" options={{ title: 'Backup' }} />
+                              <Stack.Screen name="reset" options={{ title: 'Reset data' }} />
+                              <Stack.Screen name="delete-account" options={{ title: 'Delete account' }} />
                             <Stack.Screen name="services" options={{ title: 'My streaming services' }} />
                             <Stack.Screen name="not-for-me" options={{ title: 'Hidden suggestions' }} />
                           </Stack>

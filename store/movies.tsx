@@ -65,6 +65,8 @@ interface MoviesValue {
   /** Marking a movie as watched also adds it to the list. */
   setWatched: (movie: Pick<MovieBrief, 'id' | 'title' | 'date' | 'poster'>, watched: boolean) => void;
   mergeIn: (other: MovieData) => void;
+  /** Takes every movie off the list, on other devices too. */
+  reset: () => void;
   prefs: MovieOrder;
   setPrefs: (change: Partial<MovieOrder>) => void;
 }
@@ -131,6 +133,15 @@ export function MoviesProvider({ children }: { children: ReactNode }) {
       })),
     [change]
   );
+  const reset = useCallback(
+    () =>
+      setData((d) =>
+        Object.fromEntries(
+          Object.values(d).map((m) => [m.id, m.removed ? m : { ...m, watchedAt: null, removed: true, changedAt: stamp() }])
+        )
+      ),
+    []
+  );
   const mergeIn = useCallback((other: MovieData) => setData((d) => mergeMovies(d, other)), []);
   const setPrefs = useCallback((part: Partial<MovieOrder>) => {
     setPrefState((old) => {
@@ -154,10 +165,11 @@ export function MoviesProvider({ children }: { children: ReactNode }) {
       putBack,
       setWatched,
       mergeIn,
+      reset,
       prefs,
       setPrefs,
     };
-  }, [data, add, remove, putBack, setWatched, mergeIn, prefs, setPrefs]);
+  }, [data, add, remove, putBack, setWatched, mergeIn, reset, prefs, setPrefs]);
 
   return <MoviesContext.Provider value={value}>{children}</MoviesContext.Provider>;
 }
