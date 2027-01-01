@@ -10,7 +10,10 @@ declare global {
   }
 }
 
-const INSTALL_HASH = '#install';
+/** Always asks, for trying it out. */
+const ASK_HASH = '#install';
+/** Someone who already tapped Download in another browser. */
+const GO_HASH = '#download';
 const KEY = 'tvtracker:install-asked:v1';
 export const APP_URL = 'https://tv-tracker-r2b5.onrender.com';
 const onWeb = Platform.OS === 'web' && typeof window !== 'undefined';
@@ -67,10 +70,11 @@ export async function promptInstall(): Promise<'accepted' | 'dismissed' | null> 
   }
 }
 
-/** Whether to ask by itself: once, on a first visit that isn't from a button in an email. */
-export async function shouldAsk() {
+/** Whether to ask by itself: once, on a first visit that isn't from a button in an email. 'go': already asked for. */
+export async function shouldAsk(): Promise<boolean | 'go'> {
   if (!installWay()) return false;
-  if (window.location.hash === INSTALL_HASH) return true; // Sent here from another browser, to install.
+  if (window.location.hash === GO_HASH) return 'go';
+  if (window.location.hash === ASK_HASH) return true;
   if (window.location.hash) return false;
   try {
     if (localStorage.getItem(KEY)) return false;
@@ -86,7 +90,7 @@ export async function shouldAsk() {
   return true;
 }
 export function rememberAsked() {
-  if (window.location.hash === INSTALL_HASH) window.history.replaceState(window.history.state, '', window.location.pathname);
+  if ([ASK_HASH, GO_HASH].includes(window.location.hash)) window.history.replaceState(window.history.state, '', window.location.pathname);
   try {
     localStorage.setItem(KEY, String(Date.now()));
   } catch {
@@ -96,7 +100,7 @@ export function rememberAsked() {
 
 /** Carries on in Chrome, which can install the app. Without Chrome, its page in the Play Store opens. */
 export const openInChrome = () => {
-  window.location.href = `intent://${window.location.host}${window.location.pathname}${INSTALL_HASH}#Intent;scheme=https;package=com.android.chrome;end`;
+  window.location.href = `intent://${window.location.host}${window.location.pathname}${GO_HASH}#Intent;scheme=https;package=com.android.chrome;end`;
 };
 /** From inside another iPhone app. */
 export const openInSafari = () => {

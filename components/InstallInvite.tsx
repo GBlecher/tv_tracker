@@ -36,7 +36,7 @@ export function InstallProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setWay(installWay());
     let here = true;
-    shouldAsk().then((ask) => here && ask && setOpen('ask'));
+    shouldAsk().then((ask) => here && ask && setOpen(ask === 'go' ? 'waiting' : 'ask'));
     const installed = () => rememberAsked();
     window.addEventListener?.('appinstalled', installed);
     return () => {
@@ -114,13 +114,14 @@ function Invite({
       window.removeEventListener('appinstalled', installed);
     };
   }, []);
-  // Asked for before the browser was ready: carry on by itself when it is, while that tap still counts.
+  // Asked for before the browser was ready, or in another browser: carry on by itself. When the browser
+  // wants a tap of its own, the button stays.
   const wantsIt = useRef(download);
   useEffect(() => {
     wantsIt.current = download;
   });
   useEffect(() => {
-    if (stage === 'waiting' && ready && navigator.userActivation?.isActive) wantsIt.current();
+    if (stage === 'waiting' && ready) wantsIt.current();
   }, [stage, ready]);
   useEffect(() => {
     if (stage !== 'waiting' || ready) return;
@@ -149,11 +150,11 @@ function Invite({
       {stage === 'waiting' && (
         <>
           <Text role="heading" style={styles.title}>
-            {ready ? 'Ready to download' : 'Preparing the download…'}
+            {ready ? 'One last tap' : 'Preparing the download…'}
           </Text>
           <View style={styles.buttons}>
             {ready ? (
-              <Button title="Download" icon="download-outline" onPress={download} style={styles.big} />
+              <Button title="Install TV Tracker" icon="download-outline" onPress={download} style={styles.big} />
             ) : (
               <ActivityIndicator size="large" color={colors.accent} style={{ marginVertical: 12 }} />
             )}
