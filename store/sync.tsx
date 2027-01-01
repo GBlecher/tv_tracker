@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import type { CodePurpose } from '@/lib/emailCode';
 import { isPreview } from '@/lib/preview';
 import { supabase } from '@/lib/supabase';
 import { canonical, mergeData, normalizeData } from '@/lib/trackerData';
@@ -21,10 +22,10 @@ interface SyncValue {
   signIn: (email: string, password: string) => Promise<void>;
   /** Resolves `true` when the user must confirm their email before signing in. */
   signUp: (email: string, password: string) => Promise<boolean>;
-  /** Emails a code for choosing a new password. Doesn't say whether the address has an account. */
-  sendResetCode: (email: string) => Promise<void>;
+  /** Emails a code for signing in or choosing a new password. Doesn't say whether the address has an account. */
+  sendCode: (purpose: CodePurpose, email: string) => Promise<void>;
   /** Signs in with that code. */
-  checkResetCode: (email: string, code: string) => Promise<void>;
+  checkCode: (purpose: CodePurpose, email: string, code: string) => Promise<void>;
   setPassword: (password: string) => Promise<void>;
   signOut: () => Promise<void>;
   syncNow: () => Promise<void>;
@@ -122,15 +123,19 @@ export function SyncProvider({ children }: { children: ReactNode }) {
     return !data.session;
   }, []);
 
-  const sendResetCode = useCallback(async (email: string) => {
+  const sendCode = useCallback(async (purpose: CodePurpose, email: string) => {
     if (!supabase) throw new Error('Cloud sync is not configured.');
-    const { error } = await supabase.auth.resetPasswordForEmail(email.trim());
-    if (error) throw error;
+    const { error } =
+      purpose === 'signin'
+        ? await supabase.auth.signInWithOtp({ email: email.trim(), options: { shouldCreateUser: false } })
+        : await supabase.auth.resetPasswordForEmail(email.trim());
+    // No account with this address. The message on the page covers that without confirming it.
+    if (error && error.code !== 'otp_disabled') throw error;
   }, []);
 
-  const checkResetCode = useCallback(async (email: string, code: string) => {
+  const checkCode = useCallback(async (purpose: CodePurpose, email: string, code: string) => {
     if (!supabase) throw new Error('Cloud sync is not configured.');
-    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: 'recovery' });
+    const { error } = await supabase.auth.verifyOtp({ email: email.trim(), token: code, type: purpose === 'signin' ? 'email' : 'recovery' });
     if (error) throw error;
   }, []);
 
@@ -159,13 +164,13 @@ export function SyncProvider({ children }: { children: ReactNode }) {
       lastSynced,
       signIn,
       signUp,
-      sendResetCode,
-      checkResetCode,
+      sendCode,
+      checkCode,
       setPassword,
       signOut,
       syncNow,
     }),
-    [session, status, error, lastSynced, signIn, signUp, sendResetCode, checkResetCode, setPassword, signOut, syncNow]
+    [session, status, error, lastSynced, signIn, signUp, sendCode, checkCode, setPassword, signOut, syncNow]
   );
 
   return <SyncContext.Provider value={value}>{children}</SyncContext.Provider>;

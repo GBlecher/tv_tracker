@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { EmailCode } from '@/components/EmailCode';
 import { PasswordInput } from '@/components/PasswordInput';
-import { PasswordReset } from '@/components/PasswordReset';
 import { Button, SectionHeader } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { exportBackup, pickBackup } from '@/lib/backup';
+import { takeCodeLink, type CodePurpose } from '@/lib/emailCode';
 import { isPreview } from '@/lib/preview';
-import { takeResetLink } from '@/lib/resetCode';
 import { useMovies } from '@/store/movies';
 import { useNotifications } from '@/store/notifications';
 import { useSync } from '@/store/sync';
@@ -111,17 +111,17 @@ function SyncSection() {
   const [mode, setMode] = useState<'in' | 'up'>('in');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
-  const [reset, setReset] = useState<{ email: string; code?: string } | null>(null);
-  const openReset = () => {
+  const [byCode, setByCode] = useState<{ purpose: CodePurpose; email: string; code?: string } | null>(null);
+  const openCode = (purpose: CodePurpose) => () => {
     setMessage(null);
-    setReset({ email: '' });
+    setByCode({ purpose, email: '' });
   };
 
   // Opened with the button in the email, also while this page was already open.
   useEffect(() => {
     const open = () => {
-      const link = takeResetLink();
-      if (link) setReset(link);
+      const link = takeCodeLink();
+      if (link) setByCode(link);
     };
     open();
     if (Platform.OS !== 'web') return;
@@ -142,17 +142,18 @@ function SyncSection() {
   }
 
   // Before the signed-in card: the code signs in, and the new password still has to be chosen then.
-  if (reset)
+  if (byCode)
     return (
-      <PasswordReset
-        key={reset.code}
-        email={reset.email || email}
-        code={reset.code}
+      <EmailCode
+        key={`${byCode.purpose}${byCode.code}`}
+        purpose={byCode.purpose}
+        email={byCode.email || email}
+        code={byCode.code}
         onDone={() => {
-          setReset(null);
-          setMessage({ text: 'Your new password is saved.' });
+          setByCode(null);
+          setMessage(byCode.purpose === 'password' ? { text: 'Your new password is saved.' } : null);
         }}
-        onCancel={() => setReset(null)}
+        onCancel={() => setByCode(null)}
       />
     );
 
@@ -184,7 +185,7 @@ function SyncSection() {
             : 'Your shows and watched episodes sync automatically. Sign in with the same account on another device to get them there.'}
         </Text>
         <Button title="Sync now" icon="sync" onPress={sync.syncNow} disabled={sync.status === 'syncing'} />
-        <Button title="Change password" icon="key-outline" variant="secondary" onPress={openReset} />
+        <Button title="Change password" icon="key-outline" variant="secondary" onPress={openCode('password')} />
         <Button title="Sign out" icon="log-out-outline" variant="secondary" onPress={sync.signOut} />
       </View>
     );
@@ -265,9 +266,12 @@ function SyncSection() {
         disabled={busy}
       />
       {mode === 'in' && (
-        <Pressable onPress={openReset} disabled={busy} role="button" style={styles.forgot}>
-          <Text style={styles.forgotText}>Forgot password?</Text>
-        </Pressable>
+        <>
+          <Button title="Email me a code instead" icon="mail-outline" variant="secondary" onPress={openCode('signin')} disabled={busy} />
+          <Pressable onPress={openCode('password')} disabled={busy} role="button" style={styles.forgot}>
+            <Text style={styles.forgotText}>Forgot password?</Text>
+          </Pressable>
+        </>
       )}
       <Button
         title={mode === 'in' ? 'New here? Create an account' : 'Already have an account? Sign in'}
