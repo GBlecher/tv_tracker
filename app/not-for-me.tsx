@@ -2,7 +2,7 @@ import { Link } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { EmptyState, Poster, SectionHeader } from '@/components/ui';
-import { colors, radius } from '@/constants/theme';
+import { cardFill, colors, radius } from '@/constants/theme';
 import { yearRange } from '@/lib/utils';
 import { useNotForMe, type RejectedShow } from '@/store/notForMe';
 import { useTracker } from '@/store/tracker';
@@ -16,7 +16,7 @@ export default function HiddenSuggestionsScreen() {
 
   if (rejected.length === 0 && muted.length === 0)
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View style={{ flex: 1 }}>
         <EmptyState
           icon="eye-outline"
           title="Nothing hidden"
@@ -29,7 +29,7 @@ export default function HiddenSuggestionsScreen() {
     <Row key={s.id} id={s.id} name={s.name} image={s.image} meta={describe(s)} onRemove={() => restore(s.id)} />
   );
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
+    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
       {disliked.length > 0 && (
         <>
           <SectionHeader title="Not for me" />
@@ -112,7 +112,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 10,
     borderRadius: radius.lg,
-    backgroundColor: colors.card,
+    ...cardFill,
   },
   show: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: { color: colors.text, fontSize: 16, fontWeight: '700' },

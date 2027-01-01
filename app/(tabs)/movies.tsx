@@ -63,6 +63,6 @@ function Grid({ movies, inset = 0 }: { movies: SavedMovie[]; inset?: number }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: colors.bg },
+  screen: { flex: 1 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GRID_GAP, rowGap: 18, paddingHorizontal: GRID_SIDE },
 });

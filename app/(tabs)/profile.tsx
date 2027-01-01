@@ -6,7 +6,7 @@ import { useState } from 'react';
 import { Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { Button, PosterCard, ProgressBar } from '@/components/ui';
-import { colors, radius } from '@/constants/theme';
+import { cardFill, colors, radius } from '@/constants/theme';
 import { useMyShows } from '@/lib/useMyShows';
 import { splitMinutes } from '@/lib/utils';
 import { useNotForMe } from '@/store/notForMe';
@@ -34,7 +34,7 @@ export default function ProfileScreen() {
   const completed = progress.filter((p) => p.aired.length > 0 && p.watchedCount === p.aired.length).length;
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
+    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
       <View style={styles.timeCard}>
         <Text style={styles.timeLabel}>TV TIME</Text>
         <View style={styles.timeRow}>
@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
     marginTop: 20,
     padding: 16,
     borderRadius: radius.lg,
-    backgroundColor: colors.card,
+    ...cardFill,
   },
   showsTitle: { flex: 1, color: colors.text, fontWeight: '800', fontSize: 17 },
   showsCount: { color: colors.muted, fontWeight: '700', fontSize: 14 },
@@ -177,7 +177,7 @@ const styles = StyleSheet.create({
   timeValue: { color: colors.onAccent, fontSize: 40, fontWeight: '900' },
   timeUnit: { color: colors.onAccent, fontWeight: '700' },
   statsRow: { flexDirection: 'row', gap: 10, paddingHorizontal: 16 },
-  stat: { flex: 1, padding: 14, borderRadius: radius.lg, backgroundColor: colors.card, gap: 4 },
+  stat: { flex: 1, padding: 14, borderRadius: radius.lg, ...cardFill, gap: 4 },
   statValue: { color: colors.text, fontSize: 22, fontWeight: '900' },
   muted: { color: colors.muted, fontSize: 12 },
   link: { color: colors.accent, fontWeight: '700' },

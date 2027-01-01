@@ -56,7 +56,7 @@ const styles = StyleSheet.create({
     width: 32,
     height: 32,
     borderRadius: 16,
-    backgroundColor: 'rgba(14,14,17,0.8)',
+    backgroundColor: 'rgba(10,17,46,0.8)',
     pointerEvents: 'none',
   },
   save: { width: 42, height: 42, alignItems: 'center', justifyContent: 'center' },

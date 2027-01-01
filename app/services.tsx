@@ -21,7 +21,7 @@ export default function ServicesScreen() {
   );
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 40 }}>
+    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
       <Text style={styles.intro}>
         Pick the services you use. They are highlighted across the app, and you can filter your shows by them.
       </Text>

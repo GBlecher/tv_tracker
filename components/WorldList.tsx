@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useMarkMovie, useMovieActions, useMovieMenu } from '@/components/MovieMenu';
 import { SaveMovie } from '@/components/SaveMovie';
 import { Chip, holdable, Poster, WatchToggle } from '@/components/ui';
-import { colors, radius } from '@/constants/theme';
+import { cardFill, colors, radius } from '@/constants/theme';
 import { isReleased } from '@/lib/movies';
 import { formatDate } from '@/lib/utils';
 import type { WorldItem } from '@/lib/worldList';
@@ -115,7 +115,7 @@ function WorldRow({
 
 const styles = StyleSheet.create({
   controls: { paddingHorizontal: 16, paddingBottom: 12, gap: 8 },
-  list: { marginHorizontal: 16, padding: 6, borderRadius: radius.lg, backgroundColor: colors.card },
+  list: { marginHorizontal: 16, padding: 6, borderRadius: radius.lg, ...cardFill },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingRight: 8, borderRadius: radius.md },
   info: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, paddingRight: 0 },
   save: { padding: 8, marginRight: -6 },

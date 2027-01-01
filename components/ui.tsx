@@ -4,7 +4,7 @@ import { Link, type Href } from 'expo-router';
 import { ReactNode, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 
-import { colors, radius } from '@/constants/theme';
+import { cardFill, colors, radius } from '@/constants/theme';
 import type { TvImage } from '@/lib/tvmaze';
 
 export function Poster({
@@ -309,9 +309,9 @@ export const styles = StyleSheet.create({
     borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: 'rgba(14,14,17,0.8)',
+    backgroundColor: 'rgba(10,17,46,0.8)',
   },
-  dropdown: { backgroundColor: colors.card, borderRadius: radius.lg, overflow: 'hidden' },
+  dropdown: { ...cardFill, borderRadius: radius.lg, overflow: 'hidden' },
   dropdownHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
   dropdownTitle: { flex: 1, color: colors.text, fontWeight: '800', fontSize: 16 },
   dropdownCount: { color: colors.muted, fontWeight: '700', fontSize: 13 },

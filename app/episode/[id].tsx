@@ -6,7 +6,7 @@ import { CrossoverCard, WatchFirst } from '@/components/Crossover';
 import { PersonRow } from '@/components/PersonRow';
 import { Button, Dropdown, ErrorView, Loading, Poster } from '@/components/ui';
 import { useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
-import { colors, radius } from '@/constants/theme';
+import { cardFill, colors, radius } from '@/constants/theme';
 import { getCrossovers, watchFirst } from '@/lib/crossovers';
 import { getEpisode, getEpisodes, type Episode } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
@@ -49,7 +49,7 @@ export default function EpisodeScreen() {
     .join(' · ');
 
   return (
-    <ScrollView style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 48 }}>
+    <ScrollView contentContainerStyle={{ paddingBottom: 48 }}>
       <Stack.Screen options={{ title: epCode(e) }} />
       <Poster image={e.image ?? show.image} width="100%" height={220} rounded={0} original icon="film-outline" />
 
@@ -171,11 +171,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     padding: 12,
     borderRadius: radius.md,
-    backgroundColor: colors.card,
+    ...cardFill,
     marginTop: 8,
   },
   noticeText: { color: colors.text },
   nav: { flexDirection: 'row', gap: 10, marginTop: 24 },
-  navBtn: { flex: 1, padding: 12, borderRadius: radius.lg, backgroundColor: colors.card, gap: 2 },
+  navBtn: { flex: 1, padding: 12, borderRadius: radius.lg, ...cardFill, gap: 2 },
   navTitle: { color: colors.text, fontWeight: '600' },
 });

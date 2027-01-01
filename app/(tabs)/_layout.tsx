@@ -19,8 +19,8 @@ export default function TabLayout() {
       screenOptions={{
         tabBarActiveTintColor: colors.accent,
         tabBarInactiveTintColor: colors.muted,
-        tabBarStyle: { backgroundColor: colors.bg, borderTopColor: colors.border },
-        headerStyle: { backgroundColor: colors.bg },
+        tabBarStyle: { backgroundColor: 'transparent', borderTopColor: colors.border },
+        headerStyle: { backgroundColor: 'transparent' },
         headerTintColor: colors.text,
         headerTitleStyle: { fontWeight: '800', fontSize: 22 },
         headerTitleAlign: 'left',

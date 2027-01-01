@@ -3,7 +3,7 @@ import { Link } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { Poster } from '@/components/ui';
-import { colors, radius } from '@/constants/theme';
+import { cardFill, colors, radius } from '@/constants/theme';
 import { getCrossover, type CrossoverPart } from '@/lib/crossovers';
 import type { Episode, Show } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   firstText: { flex: 1, color: colors.text, fontWeight: '700', fontSize: 14 },
   tag: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   tagText: { color: colors.accent, fontSize: 12, fontWeight: '700', flexShrink: 1 },
-  card: { padding: 14, gap: 8, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.accent, backgroundColor: colors.card },
+  card: { padding: 14, gap: 8, borderRadius: radius.lg, borderWidth: 1, borderColor: colors.accent, ...cardFill },
   title: { color: colors.text, fontSize: 16, fontWeight: '800' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 8, borderRadius: radius.md },
   here: { backgroundColor: colors.cardAlt },

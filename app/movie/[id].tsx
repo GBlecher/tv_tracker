@@ -10,7 +10,7 @@ import { useMarkMovie, useMovieActions } from '@/components/MovieMenu';
 import { MovieError } from '@/components/MovieError';
 import { Button, Loading, Poster, SectionHeader } from '@/components/ui';
 import { WorldControls, WorldList } from '@/components/WorldList';
-import { colors, radius } from '@/constants/theme';
+import { cardFill, colors, radius } from '@/constants/theme';
 import { getMovie, isReleased, moviePoster, movieYear, whereToWatch, type Movie, type MovieBrief } from '@/lib/movies';
 import { openTrailer, showTrailerUrl } from '@/lib/trailers';
 import { useAsync } from '@/lib/useAsync';
@@ -27,7 +27,7 @@ export default function MovieScreen() {
   if (loading && movie?.id !== Number(id)) return <Loading />;
   if (error || !movie) return <MovieError error={error ?? new Error('Movie not found.')} onRetry={reload} />;
   return (
-    <ScrollView key={movie.id} style={{ backgroundColor: colors.bg }} contentContainerStyle={{ paddingBottom: 48 }}>
+    <ScrollView key={movie.id} contentContainerStyle={{ paddingBottom: 48 }}>
       <Stack.Screen options={{ title: movie.title }} />
       <Hero movie={movie} earlier={connections.earlier} />
       <Connections movie={movie} connections={connections} />
@@ -51,7 +51,7 @@ function Hero({ movie, earlier }: { movie: Movie; earlier: MovieBrief[] }) {
     <View>
       <View style={styles.hero}>
         {poster && <Image source={{ uri: poster.original }} style={StyleSheet.absoluteFill} blurRadius={30} contentFit="cover" />}
-        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(14,14,17,0.7)' }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(10,17,46,0.7)' }]} />
         <Poster image={poster} width={120} original icon="film-outline" />
         <View style={{ flex: 1, gap: 6 }}>
           <Text style={styles.title}>{movie.title}</Text>
@@ -287,7 +287,7 @@ const styles = StyleSheet.create({
   rating: { color: colors.text, fontWeight: '700' },
   label: { color: colors.accent, fontWeight: '800', fontSize: 11, letterSpacing: 0.5 },
   body: { color: colors.text, fontSize: 15, lineHeight: 22 },
-  notice: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radius.md, backgroundColor: colors.card },
+  notice: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radius.md, ...cardFill },
   noticeText: { color: colors.text, fontWeight: '700' },
   rail: { paddingHorizontal: 16, gap: 12 },
   railTitle: { color: colors.text, fontSize: 16, fontWeight: '700', paddingHorizontal: 16, marginBottom: 10 },

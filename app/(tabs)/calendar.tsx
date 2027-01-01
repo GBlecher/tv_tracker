@@ -6,7 +6,7 @@ import { FlatList, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, 
 import { useMarkMovie, useMovieActions, useMovieMenu } from '@/components/MovieMenu';
 import { Chip, EmptyState, ErrorView, holdable, Loading, Poster, Segmented, WatchToggle } from '@/components/ui';
 import { useMarkWatched, useUnmarkWatched } from '@/components/WatchPrompt';
-import { colors, radius } from '@/constants/theme';
+import { cardFill, colors, radius } from '@/constants/theme';
 import { isReleased, moviePoster } from '@/lib/movies';
 import { getSchedule, getWebSchedule, type Episode } from '@/lib/tvmaze';
 import { useAsync } from '@/lib/useAsync';
@@ -20,7 +20,7 @@ type Mode = 'mine' | 'all';
 export default function CalendarScreen() {
   const [mode, setMode] = useState<Mode>('mine');
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1 }}>
       <Segmented
         value={mode}
         onChange={setMode}
@@ -322,10 +322,20 @@ const styles = StyleSheet.create({
   dayHeader: {
     height: HEADER_H,
     justifyContent: 'center',
+    alignItems: 'flex-start',
     paddingHorizontal: 16,
-    backgroundColor: colors.bg,
   },
-  dayHeaderText: { color: colors.text, fontWeight: '800', fontSize: 15 },
+  // A label of its own, because the days scroll under it.
+  dayHeaderText: {
+    overflow: 'hidden',
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: colors.cardAlt,
+    color: colors.text,
+    fontWeight: '800',
+    fontSize: 15,
+  },
   chips: { paddingHorizontal: 16, gap: 8, paddingBottom: 10 },
   row: {
     flexDirection: 'row',
@@ -336,7 +346,7 @@ const styles = StyleSheet.create({
     marginBottom: ROW_GAP,
     paddingHorizontal: 8,
     borderRadius: radius.md,
-    backgroundColor: colors.card,
+    ...cardFill,
   },
   emptyRow: { justifyContent: 'center' },
   watched: { opacity: 0.4 },

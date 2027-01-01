@@ -6,7 +6,7 @@ import { CrossoverTag, WatchFirst } from '@/components/Crossover';
 import { ServiceBadges, ServiceFilterBar, useServiceFilter } from '@/components/services';
 import { Button, EmptyState, ErrorView, Loading, Poster, ProgressBar, SectionHeader, WatchToggle } from '@/components/ui';
 import { useMarkNow } from '@/components/WatchPrompt';
-import { colors, radius } from '@/constants/theme';
+import { cardFill, colors, radius } from '@/constants/theme';
 import { getCrossovers, watchFirst } from '@/lib/crossovers';
 import { useAsync } from '@/lib/useAsync';
 import { useMyShows, type ShowProgress } from '@/lib/useMyShows';
@@ -73,7 +73,7 @@ export default function ShowsScreen() {
 
   if (stats.shows === 0) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <View style={{ flex: 1 }}>
         <EmptyState
           icon="tv-outline"
           title="Your watch list is empty"
@@ -86,7 +86,7 @@ export default function ShowsScreen() {
 
   return (
     <ScrollView
-      style={{ backgroundColor: colors.bg }}
+     
       contentContainerStyle={{ paddingBottom: 32 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={reload} tintColor={colors.accent} />}>
       <ServiceFilterBar {...filterBar} />
@@ -217,7 +217,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
     padding: 10,
     borderRadius: radius.lg,
-    backgroundColor: colors.card,
+    ...cardFill,
   },
   stacked: { flexDirection: 'column', alignItems: 'stretch' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },

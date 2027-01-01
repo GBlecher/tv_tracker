@@ -18,7 +18,7 @@ export default function NotFoundScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20, backgroundColor: colors.bg },
+  container: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 20 },
   title: { fontSize: 20, fontWeight: 'bold', color: colors.text },
   link: { marginTop: 15, paddingVertical: 15, fontSize: 14, color: colors.accent },
 });
