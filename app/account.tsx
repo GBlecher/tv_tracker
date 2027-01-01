@@ -1,11 +1,13 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 
+import { PasswordInput } from '@/components/PasswordInput';
+import { PasswordReset } from '@/components/PasswordReset';
 import { Button, SectionHeader } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { exportBackup, pickBackup } from '@/lib/backup';
 import { isPreview } from '@/lib/preview';
+import { takeResetLink } from '@/lib/resetCode';
 import { useMovies } from '@/store/movies';
 import { useNotifications } from '@/store/notifications';
 import { useSync } from '@/store/sync';
@@ -109,6 +111,23 @@ function SyncSection() {
   const [mode, setMode] = useState<'in' | 'up'>('in');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ text: string; error?: boolean } | null>(null);
+  const [reset, setReset] = useState<{ email: string; code?: string } | null>(null);
+  const openReset = () => {
+    setMessage(null);
+    setReset({ email: '' });
+  };
+
+  // Opened with the button in the email, also while this page was already open.
+  useEffect(() => {
+    const open = () => {
+      const link = takeResetLink();
+      if (link) setReset(link);
+    };
+    open();
+    if (Platform.OS !== 'web') return;
+    window.addEventListener('hashchange', open);
+    return () => window.removeEventListener('hashchange', open);
+  }, []);
 
   if (!sync.configured) {
     return (
@@ -122,11 +141,27 @@ function SyncSection() {
     );
   }
 
+  // Before the signed-in card: the code signs in, and the new password still has to be chosen then.
+  if (reset)
+    return (
+      <PasswordReset
+        key={reset.code}
+        email={reset.email || email}
+        code={reset.code}
+        onDone={() => {
+          setReset(null);
+          setMessage({ text: 'Your new password is saved.' });
+        }}
+        onCancel={() => setReset(null)}
+      />
+    );
+
   if (sync.session) {
     return (
       <View style={styles.card}>
         <Text style={styles.muted}>Signed in as</Text>
         <Text style={styles.title}>{sync.email}</Text>
+        {message && !message.error && <Text style={[styles.muted, { color: colors.success }]}>{message.text}</Text>}
         <View style={styles.statusRow}>
           {sync.status === 'syncing' ? (
             <ActivityIndicator size="small" color={colors.accent} />
@@ -149,6 +184,7 @@ function SyncSection() {
             : 'Your shows and watched episodes sync automatically. Sign in with the same account on another device to get them there.'}
         </Text>
         <Button title="Sync now" icon="sync" onPress={sync.syncNow} disabled={sync.status === 'syncing'} />
+        <Button title="Change password" icon="key-outline" variant="secondary" onPress={openReset} />
         <Button title="Sign out" icon="log-out-outline" variant="secondary" onPress={sync.signOut} />
       </View>
     );
@@ -228,6 +264,11 @@ function SyncSection() {
         onPress={run}
         disabled={busy}
       />
+      {mode === 'in' && (
+        <Pressable onPress={openReset} disabled={busy} role="button" style={styles.forgot}>
+          <Text style={styles.forgotText}>Forgot password?</Text>
+        </Pressable>
+      )}
       <Button
         title={mode === 'in' ? 'New here? Create an account' : 'Already have an account? Sign in'}
         variant="secondary"
@@ -238,45 +279,6 @@ function SyncSection() {
   );
 }
 
-function PasswordInput({
-  placeholder,
-  value,
-  onChangeText,
-  autoComplete,
-  onSubmitEditing,
-}: {
-  placeholder: string;
-  value: string;
-  onChangeText: (v: string) => void;
-  autoComplete: 'current-password' | 'new-password';
-  onSubmitEditing?: () => void;
-}) {
-  const [visible, setVisible] = useState(false);
-  return (
-    <View style={styles.passwordWrap}>
-      <TextInput
-        style={[styles.input, styles.passwordInput]}
-        placeholder={placeholder}
-        placeholderTextColor={colors.muted}
-        secureTextEntry={!visible}
-        autoCapitalize="none"
-        autoCorrect={false}
-        autoComplete={autoComplete}
-        value={value}
-        onChangeText={onChangeText}
-        onSubmitEditing={onSubmitEditing}
-      />
-      <Pressable
-        style={styles.eye}
-        onPress={() => setVisible((v) => !v)}
-        hitSlop={8}
-        accessibilityRole="button"
-        accessibilityLabel={visible ? `Hide ${placeholder.toLowerCase()}` : `Show ${placeholder.toLowerCase()}`}>
-        <Ionicons name={visible ? 'eye-off-outline' : 'eye-outline'} size={20} color={colors.muted} />
-      </Pressable>
-    </View>
-  );
-}
 function BackupSection() {
   const { data, stats, mergeIn } = useTracker();
   const { data: movieData, movies, mergeIn: mergeMovies } = useMovies();
@@ -328,9 +330,8 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 13, lineHeight: 18 },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   dot: { width: 10, height: 10, borderRadius: 5 },
-  passwordWrap: { justifyContent: 'center' },
-  passwordInput: { paddingRight: 44 },
-  eye: { position: 'absolute', right: 12, padding: 2 },
+  forgot: { alignSelf: 'center', paddingVertical: 8, paddingHorizontal: 12 },
+  forgotText: { color: colors.accent, fontSize: 14, fontWeight: '700' },
   input: {
     color: colors.text,
     backgroundColor: colors.cardAlt,

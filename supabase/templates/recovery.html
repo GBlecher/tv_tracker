@@ -1,0 +1,10 @@
+<div style="max-width:440px;margin:0 auto;padding:24px;font-family:Arial,sans-serif;color:#111">
+  <h2 style="margin:0 0 12px">Your TV Tracker code</h2>
+  <p style="margin:0 0 16px">Use this code to choose a new password:</p>
+  <p style="margin:0 0 20px;font-size:32px;font-weight:bold;letter-spacing:4px">{{ .Token }}</p>
+  <p style="margin:0 0 20px">
+    <a href="https://tv-tracker-r2b5.onrender.com/account#reset={{ .Token }}&email={{ .Email }}"
+       style="display:inline-block;padding:12px 22px;border-radius:24px;background:#FFD400;color:#111;font-weight:bold;text-decoration:none">Open TV Tracker</a>
+  </p>
+  <p style="margin:0;color:#555;font-size:13px">Didn't ask for this? Ignore this email, and don't share the code. Your password stays the same.</p>
+</div>
