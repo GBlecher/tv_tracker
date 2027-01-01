@@ -52,6 +52,7 @@ Your followed shows and watched episodes are stored on the device. Go to **Profi
 
 - **Backup file (no account):** *Save backup file* downloads (web) or shares (phone) a `tvtracker-backup-YYYY-MM-DD.json` file. Use *Restore from backup* on the other device to load it. The backup is combined with what's already there, so nothing is lost.
 - **Cloud sync (Supabase account):** sign in with the same email on each device. Changes sync automatically: a couple of seconds after each change, when the app opens or comes back to the foreground, and every 2 minutes. Unwatching an episode or removing a show also syncs.
+- **Render previews** (`…-pr-15.onrender.com`) load a copy of your shows when you sign in and never save anything back, so an update can be tried out safely (`lib/preview.ts`).
 
 ### One-time Supabase setup (free tier)
 

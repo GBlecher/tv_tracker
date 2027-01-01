@@ -5,6 +5,7 @@ import { ActivityIndicator, Alert, Platform, Pressable, ScrollView, StyleSheet, 
 import { Button, SectionHeader } from '@/components/ui';
 import { colors, radius } from '@/constants/theme';
 import { exportBackup, pickBackup } from '@/lib/backup';
+import { isPreview } from '@/lib/preview';
 import { useNotifications } from '@/store/notifications';
 import { useSync } from '@/store/sync';
 import { useTracker } from '@/store/tracker';
@@ -142,8 +143,9 @@ function SyncSection() {
           </Text>
         </View>
         <Text style={styles.muted}>
-          Your shows and watched episodes sync automatically. Sign in with the same account on another device to get
-          them there.
+          {isPreview
+            ? 'This preview has a copy of your shows and watched episodes. Changes you make here are not saved to your account.'
+            : 'Your shows and watched episodes sync automatically. Sign in with the same account on another device to get them there.'}
         </Text>
         <Button title="Sync now" icon="sync" onPress={sync.syncNow} disabled={sync.status === 'syncing'} />
         <Button title="Sign out" icon="log-out-outline" variant="secondary" onPress={sync.signOut} />

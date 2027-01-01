@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
+import { isPreview } from '@/lib/preview';
 import { supabase } from '@/lib/supabase';
 import { canonical, mergeData, normalizeData } from '@/lib/trackerData';
 import { useTracker } from './tracker';
@@ -64,7 +65,8 @@ export function SyncProvider({ children }: { children: ReactNode }) {
         const merged = mergeData(dataRef.current, remote);
         const mergedJson = canonical(merged);
         if (mergedJson !== canonical(dataRef.current)) mergeIn(remote);
-        if (!row || mergedJson !== canonical(remote)) {
+        // A preview only reads, so trying something out there can't change the real list.
+        if (!isPreview && (!row || mergedJson !== canonical(remote))) {
           const { error: pushErr } = await supabase
             .from(TABLE)
             .upsert({ user_id: userId, data: merged, updated_at: new Date().toISOString() });
